@@ -32,12 +32,14 @@ class ScreenService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance.value = this
+        android.util.Log.i("PhoneUse", "screen control connected in process ${android.os.Process.myPid()}")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        android.util.Log.i("PhoneUse", "screen control disconnected")
         hideControls()
         instance.value = null
         return super.onUnbind(intent)

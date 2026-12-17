@@ -45,6 +45,10 @@ grep -E 'Bound services|Enabled services|Binding services|Crashed services' out/
 test -n "$bound" || { adb logcat -d | grep -iE 'phoneuse|accessib' | tail -60; echo "Screen control did not connect"; exit 1; }
 
 open home; shot home 6
+adb shell dumpsys accessibility > out/accessibility-later.txt
+grep -E 'Bound services|Enabled services|Crashed services' out/accessibility-later.txt || true
+echo "app process: $(adb shell pidof $PKG || true)"
+adb logcat -d -s PhoneUse:V | tail -20
 for page in providers permissions device display background about settings; do open "$page"; shot "$page"; done
 
 open home; sleep 2

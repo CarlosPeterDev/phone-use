@@ -47,12 +47,23 @@ class RealScreen(private val context: Context) : DeviceBackend {
         val service = service()
         service.controlsVisible(false)
         try {
-            val root = service.rootInActiveWindow ?: return@withContext Screen(null, emptyList(), "The screen could not be read.")
-            val b = size()
-            Screen(root.packageName?.toString(), ScreenReader.read(root, b.width(), b.height()))
+            var seen = read(service)
+            // An app that is still opening shows a splash screen with nothing on it, so wait a little.
+            var tries = 0
+            while (seen.elements.isEmpty() && tries++ < 8) {
+                delay(500)
+                seen = read(service)
+            }
+            seen
         } finally {
             service.controlsVisible(true)
         }
+    }
+
+    private fun read(service: ScreenService): Screen {
+        val root = service.rootInActiveWindow ?: return Screen(null, emptyList(), "The screen could not be read.")
+        val b = size()
+        return Screen(root.packageName?.toString(), ScreenReader.read(root, b.width(), b.height()))
     }
 
     override suspend fun screenshot(): Image = withContext(Dispatchers.Main) {

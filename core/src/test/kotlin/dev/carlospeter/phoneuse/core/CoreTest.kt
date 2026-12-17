@@ -73,7 +73,8 @@ private class FakeFiles : FileBackend {
 
 private class FakeUser(var yes: Boolean = true) : UserLink {
     val asked = mutableListOf<Approval>()
-    override suspend fun approve(request: Approval): Boolean { asked += request; return yes }
+    var whileAsking: () -> Unit = {}
+    override suspend fun approve(request: Approval): Boolean { asked += request; whileAsking(); return yes }
     override suspend fun ask(taskId: String, question: String) = "blue"
 }
 
@@ -187,6 +188,22 @@ class CoreTest {
         plain.start()
         assertTrue(plain.user.asked.isEmpty())
         assertEquals(listOf("tap 250,250"), plain.device.did)
+    }
+
+    @Test fun approvingInsidePhoneUseReturnsToTheApp() {
+        val run = Run(openAiCall("get_screen", emptyMap()), openAiCall("tap", mapOf("element" to 1)), finish())
+        run.user.whileAsking = { run.device.app = OWN }
+        run.start()
+        assertEquals(listOf("open com.example.mail", "tap 50,50"), run.device.did)
+    }
+
+    @Test fun nothingIsTappedIfTheScreenChangedWhileAsking() {
+        for (change in listOf<FakeDevice.() -> Unit>({ elements = emptyList() }, { app = "com.other" })) {
+            val run = Run(openAiCall("get_screen", emptyMap()), openAiCall("tap", mapOf("element" to 1)), finish(false))
+            run.user.whileAsking = { run.device.change() }
+            run.start()
+            assertTrue(run.device.did.isEmpty())
+        }
     }
 
     @Test fun ownScreensAndPasswordFieldsAreOffLimits() {

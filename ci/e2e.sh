@@ -52,7 +52,7 @@ adb logcat -d -s PhoneUse:V | tail -20
 for page in providers permissions device display background about settings; do open "$page"; shot "$page"; done
 
 open home; sleep 2
-send "--es request 'Open\\ Settings\\ and\\ show\\ the\\ network\\ page'"
+send "--es request 'Open Settings and show the network page'"
 waiting=""
 for _ in $(seq 1 30); do
   line=$(status || true); echo "$line"
@@ -60,7 +60,13 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 test -n "$waiting" || { echo "The agent never asked for approval"; exit 1; }
-shot approval 2
+sleep 2
+adb shell dumpsys notification --noredact > /tmp/notifications.txt
+grep -q 'Allow this?' /tmp/notifications.txt || { echo "No approval notification was posted"; exit 1; }
+adb shell cmd statusbar expand-notifications
+shot approval 3
+adb shell cmd statusbar collapse
+sleep 2
 send "--ez approve true"
 for _ in $(seq 1 30); do
   line=$(status || true); echo "$line"

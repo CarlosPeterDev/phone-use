@@ -187,7 +187,12 @@ class Agent(
         return history.mapIndexed { n, m -> if (m is Message.Results && n != latest && m.images.isNotEmpty()) m.copy(images = emptyList()) else m }
     }
 
-    private class Planned(val kinds: Set<ActionKind>, val title: String, val detail: String, val app: String?, val run: suspend () -> String)
+    private class Planned(
+        val kinds: Set<ActionKind>, val title: String, val detail: String, val app: String?,
+        /** Whether the thing to be touched is still where it was. */
+        val unchanged: suspend () -> Boolean = { true },
+        val run: suspend () -> String
+    )
 
     private suspend fun perform(call: ToolCall): ToolResult {
         fun failure(text: String): ToolResult {
@@ -218,8 +223,8 @@ class Agent(
                     step(StepKind.APPROVAL, (if (yes) "Approved: " else "Rejected: ") + planned.title, yes)
                     if (!yes) return failure("The user said no. Do not try another way to do it.")
                     // The screen may have changed while the question was open.
-                    if (planned.app != null && device.currentApp() != planned.app && call.name != "open_app") {
-                        return failure("The app in front changed while waiting, so nothing was done. Look at the screen again.")
+                    if (planned.app != null && call.name != "open_app" && !stillValid(planned)) {
+                        return failure("The screen changed while waiting, so nothing was done. Look at the screen again.")
                     }
                     if (permissions().decide(planned.kinds, planned.app) == Decision.NEVER) return failure("Blocked: the permission was revoked.")
                 }
@@ -239,6 +244,15 @@ class Agent(
         } catch (e: Exception) {
             failure("Failed: ${e.message ?: e.javaClass.simpleName}")
         }
+    }
+
+    private suspend fun stillValid(planned: Planned): Boolean {
+        // Approving inside PhoneUse puts PhoneUse in front, so go back to where the action belongs.
+        if (device.currentApp() == ownPackage) {
+            device.openApp(planned.app ?: return false)
+            delay(settleMs)
+        }
+        return device.currentApp() == planned.app && planned.unchanged()
     }
 
     /** Works out what a call would really do, and to which app, before anything is allowed. */
@@ -297,7 +311,10 @@ class Agent(
                 val label = target?.label ?: ""
                 val kinds = if (long || app.endsWith(".settings") || Safety.looksSensitive(label)) setOf(ActionKind.INTERACT, ActionKind.SENSITIVE) else setOf(ActionKind.INTERACT)
                 val what = if (label.isBlank()) "point $x, $y" else "\"${label.take(60)}\""
-                Planned(kinds, "${if (long) "Press and hold" else "Tap"} $what", "In $app", app) { device.tap(x, y, long); observe() }
+                val unchanged: suspend () -> Boolean = {
+                    target == null || device.screen().elements.any { it.label == target.label && it.contains(x, y) }
+                }
+                Planned(kinds, "${if (long) "Press and hold" else "Tap"} $what", "In $app", app, unchanged) { device.tap(x, y, long); observe() }
             }
             "scroll" -> {
                 val direction = Direction.valueOf((args["direction"] as String).uppercase())
@@ -310,7 +327,10 @@ class Agent(
                 if (el?.password == true) throw DeviceException("PhoneUse never types into password fields. Ask the user to do it.")
                 val submit = args["submit"] == true
                 val kinds = if (submit) setOf(ActionKind.TYPE, ActionKind.SENSITIVE) else setOf(ActionKind.TYPE)
-                Planned(kinds, "Type \"${text.take(80)}\"" + if (submit) " and submit" else "", "In $app:\n$text", app) {
+                val unchanged: suspend () -> Boolean = {
+                    el == null || device.screen().elements.any { it.editable && !it.password && it.contains(el.x, el.y) }
+                }
+                Planned(kinds, "Type \"${text.take(80)}\"" + if (submit) " and submit" else "", "In $app:\n$text", app, unchanged) {
                     device.typeText(el, text)
                     if (submit) device.key(Key.ENTER)
                     observe()

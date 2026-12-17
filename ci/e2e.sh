@@ -9,7 +9,7 @@ trap 'adb logcat -d -v brief PhoneUse:V PhoneUseTest:V AndroidRuntime:E Activity
 
 shot() { sleep "${2:-3}"; adb exec-out screencap -p > "out/screenshots/$1.png"; }
 send() { adb shell "am broadcast -a dev.carlospeter.phoneuse.TEST -p $PKG $1" >/dev/null; }
-status() { adb logcat -c; send "--es status x"; sleep 2; adb logcat -d -s PhoneUseTest:I | grep -o 'status=.*' | tail -1; }
+status() { send "--es status x"; sleep 2; adb logcat -d -s PhoneUseTest:I | grep -o 'status=.*' | tail -1; }
 open() { adb shell am start -W -n "$ACTIVITY" --es screen "$1" >/dev/null; }
 settings() {
   cat > /tmp/settings.json <<JSON
@@ -31,9 +31,18 @@ settings false
 open home; shot onboarding 6
 adb shell am force-stop $PKG
 settings true
-# Turned on after the last force-stop, which would switch it off again.
+# Turned on once the app is running, after the last force-stop, which would switch it off again.
+open home; sleep 5
 adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
 adb shell settings put secure accessibility_enabled 1
+bound=""
+for _ in $(seq 1 20); do
+  adb shell dumpsys accessibility > out/accessibility.txt
+  if grep -q 'Bound services:{Service\[label=PhoneUse' out/accessibility.txt; then bound=yes; break; fi
+  sleep 2
+done
+grep -E 'Bound services|Enabled services|Binding services|Crashed services' out/accessibility.txt || true
+test -n "$bound" || { adb logcat -d | grep -iE 'phoneuse|accessib' | tail -60; echo "Screen control did not connect"; exit 1; }
 
 open home; shot home 6
 for page in providers permissions device display background about settings; do open "$page"; shot "$page"; done

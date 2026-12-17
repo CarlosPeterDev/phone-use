@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Runs on an emulator: installs the development build, takes real screenshots, and has the agent do a
+# task against ci/mock_ai.py, including an approval.
+set -euo pipefail
+PKG=dev.carlospeter.phoneuse.dev
+ACTIVITY=$PKG/dev.carlospeter.phoneuse.MainActivity
+mkdir -p out/screenshots
+trap 'adb logcat -d -v brief PhoneUse:V PhoneUseTest:V AndroidRuntime:E ActivityManager:W "*:S" | tail -400 > out/logcat.txt || true' EXIT
+
+shot() { sleep "${2:-3}"; adb exec-out screencap -p > "out/screenshots/$1.png"; }
+send() { adb shell "am broadcast -a dev.carlospeter.phoneuse.TEST -p $PKG $1" >/dev/null; }
+status() { adb logcat -c; send "--es status x"; sleep 2; adb logcat -d -s PhoneUseTest:I | grep -o 'status=.*' | tail -1; }
+open() { adb shell am start -W -n "$ACTIVITY" --es screen "$1" >/dev/null; }
+settings() {
+  cat > /tmp/settings.json <<JSON
+{"models":{"providers":[{"id":"mock","kind":"COMPATIBLE","name":"Test provider","url":"http://10.0.2.2:8080/v1","enabled":true,
+ "models":[{"id":"mock-model","tools":true,"vision":true,"tier":"STRONG"}]}]},
+ "ui":{"onboarded":$1,"checkUpdates":false,"theme":"dark","mode":"REAL"}}
+JSON
+  adb push /tmp/settings.json /data/local/tmp/settings.json >/dev/null
+  adb shell run-as $PKG mkdir -p files
+  adb shell run-as $PKG cp /data/local/tmp/settings.json files/settings.json
+}
+
+python3 ci/mock_ai.py > out/mock.txt 2>&1 &
+adb install -r dist/*-dev.apk
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell settings put system screen_off_timeout 600000
+
+settings false
+open home; shot onboarding 6
+adb shell am force-stop $PKG
+settings true
+# Turned on after the last force-stop, which would switch it off again.
+adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
+adb shell settings put secure accessibility_enabled 1
+
+open home; shot home 6
+for page in providers permissions device display background about settings; do open "$page"; shot "$page"; done
+
+open home; sleep 2
+send "--es request 'Open\\ Settings\\ and\\ show\\ the\\ network\\ page'"
+waiting=""
+for _ in $(seq 1 30); do
+  line=$(status || true); echo "$line"
+  case "$line" in *waiting=true*) waiting=yes; break ;; *FAILED*|*COMPLETED*) break ;; esac
+  sleep 1
+done
+test -n "$waiting" || { echo "The agent never asked for approval"; exit 1; }
+shot approval 2
+send "--ez approve true"
+for _ in $(seq 1 30); do
+  line=$(status || true); echo "$line"
+  case "$line" in *FAILED*|*COMPLETED*) break ;; esac
+  sleep 1
+done
+echo "$line" > out/result.txt
+shot after-task 1
+open home; shot chat 4
+open history; shot history
+if adb logcat -d | grep -A20 'FATAL EXCEPTION' | grep -q "$PKG"; then echo "The app crashed"; exit 1; fi
+case "$line" in *COMPLETED*) echo "End-to-end task passed" ;; *) echo "Task did not complete: $line"; exit 1 ;; esac

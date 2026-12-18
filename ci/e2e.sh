@@ -33,23 +33,26 @@ adb shell am force-stop $PKG
 settings true
 # Turned on once the app is running, after the last force-stop, which would switch it off again.
 open home; sleep 5
-bound=""
-# The emulator sometimes ignores the first switch-on, so it is switched off and on once more if needed.
-for attempt in 1 2 3; do
-  adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
-  adb shell settings put secure accessibility_enabled 1
-  for _ in $(seq 1 15); do
-    adb shell dumpsys accessibility > out/accessibility.txt
-    if grep -q 'Bound services:{Service\[label=PhoneUse' out/accessibility.txt; then bound=yes; break; fi
-    sleep 2
+ensure_bound() {
+  bound=""
+  # The emulator sometimes ignores the first switch-on, so it is switched off and on once more if needed.
+  for attempt in 1 2 3; do
+    adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
+    adb shell settings put secure accessibility_enabled 1
+    for _ in $(seq 1 15); do
+      adb shell dumpsys accessibility > out/accessibility.txt
+      if grep -q 'Bound services:{Service\[label=PhoneUse' out/accessibility.txt; then bound=yes; break; fi
+      sleep 2
+    done
+    test -n "$bound" && break
+    echo "attempt $attempt: not bound, retrying"
+    adb shell settings put secure enabled_accessibility_services ""
+    adb shell settings put secure accessibility_enabled 0
+    sleep 3
   done
-  test -n "$bound" && break
-  echo "attempt $attempt: not bound, retrying"
-  adb shell settings put secure enabled_accessibility_services ""
-  adb shell settings put secure accessibility_enabled 0
-  sleep 3
-done
-grep -E 'Bound services|Enabled services|Binding services|Crashed services' out/accessibility.txt || true
+  grep -E 'Bound services|Enabled services|Binding services|Crashed services' out/accessibility.txt || true
+}
+ensure_bound
 test -n "$bound" || { adb logcat -d | grep -iE 'phoneuse|accessib' | tail -60; echo "Screen control did not connect"; exit 1; }
 
 open home; shot home 6
@@ -60,6 +63,8 @@ adb logcat -d -s PhoneUse:V | tail -20
 for page in providers permissions device files display background about settings; do open "$page"; shot "$page"; done
 
 open home; sleep 2
+# Android occasionally drops the service on the emulator; make sure it is on before the task.
+adb shell dumpsys accessibility | grep -q 'Bound services:{Service\[label=PhoneUse' || ensure_bound
 send "--es request 'Open Settings and show the network page'"
 waiting=""
 for _ in $(seq 1 30); do

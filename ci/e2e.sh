@@ -57,7 +57,7 @@ adb shell dumpsys accessibility > out/accessibility-later.txt
 grep -E 'Bound services|Enabled services|Crashed services' out/accessibility-later.txt || true
 echo "app process: $(adb shell pidof $PKG || true)"
 adb logcat -d -s PhoneUse:V | tail -20
-for page in providers permissions device display background about settings; do open "$page"; shot "$page"; done
+for page in providers permissions device files display background about settings; do open "$page"; shot "$page"; done
 
 open home; sleep 2
 send "--es request 'Open Settings and show the network page'"

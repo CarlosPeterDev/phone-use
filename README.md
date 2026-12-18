@@ -19,9 +19,9 @@ You describe a task in plain language. PhoneUse asks an AI model of your choice 
 
 Taken from the app running on an Android 14 emulator in CI (see [docs/TESTING.md](docs/TESTING.md)).
 
-| Onboarding | Providers | Permissions | Approval | Task result |
-|---|---|---|---|---|
-| <img src="docs/screenshots/onboarding.png" width="150"/> | <img src="docs/screenshots/providers.png" width="150"/> | <img src="docs/screenshots/permissions.png" width="150"/> | <img src="docs/screenshots/approval.png" width="150"/> | <img src="docs/screenshots/after-task.png" width="150"/> |
+| Onboarding | Providers | Permissions | Files | Approval | Task result |
+|---|---|---|---|---|---|
+| <img src="docs/screenshots/onboarding.png" width="130"/> | <img src="docs/screenshots/providers.png" width="130"/> | <img src="docs/screenshots/permissions.png" width="130"/> | <img src="docs/screenshots/files.png" width="130"/> | <img src="docs/screenshots/approval.png" width="130"/> | <img src="docs/screenshots/after-task.png" width="130"/> |
 
 ## Features
 

@@ -465,7 +465,10 @@ class Agent(
     /** What the screen shows after an action, so success is judged on evidence. */
     private suspend fun observe(): String {
         delay(settleMs)
-        val app = device.currentApp()
+        // While a window is changing, Android may briefly name no app in front.
+        var app = device.currentApp()
+        var tries = 0
+        while (app == null && tries++ < 6) { delay(maxOf(settleMs, 1)); app = device.currentApp() }
         // Reading needs its own permission; an allowed tap does not grant it.
         return if (app != null && !Safety.isProtected(app, ownPackage) && permissions().decide(setOf(ActionKind.READ_SCREEN), app) == Decision.ALLOW) {
             "Done. " + read()

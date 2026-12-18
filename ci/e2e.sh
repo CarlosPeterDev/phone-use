@@ -33,13 +33,21 @@ adb shell am force-stop $PKG
 settings true
 # Turned on once the app is running, after the last force-stop, which would switch it off again.
 open home; sleep 5
-adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
-adb shell settings put secure accessibility_enabled 1
 bound=""
-for _ in $(seq 1 20); do
-  adb shell dumpsys accessibility > out/accessibility.txt
-  if grep -q 'Bound services:{Service\[label=PhoneUse' out/accessibility.txt; then bound=yes; break; fi
-  sleep 2
+# The emulator sometimes ignores the first switch-on, so it is switched off and on once more if needed.
+for attempt in 1 2 3; do
+  adb shell settings put secure enabled_accessibility_services $PKG/dev.carlospeter.phoneuse.device.ScreenService
+  adb shell settings put secure accessibility_enabled 1
+  for _ in $(seq 1 15); do
+    adb shell dumpsys accessibility > out/accessibility.txt
+    if grep -q 'Bound services:{Service\[label=PhoneUse' out/accessibility.txt; then bound=yes; break; fi
+    sleep 2
+  done
+  test -n "$bound" && break
+  echo "attempt $attempt: not bound, retrying"
+  adb shell settings put secure enabled_accessibility_services ""
+  adb shell settings put secure accessibility_enabled 0
+  sleep 3
 done
 grep -E 'Bound services|Enabled services|Binding services|Crashed services' out/accessibility.txt || true
 test -n "$bound" || { adb logcat -d | grep -iE 'phoneuse|accessib' | tail -60; echo "Screen control did not connect"; exit 1; }

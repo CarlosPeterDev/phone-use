@@ -47,7 +47,9 @@ data class Task(
     val rounds: Int = 0,
     /** The tool being run when last saved. If set after a restart, whether it happened is unknown. */
     val inFlight: String = "",
-    val saved: Long = 0
+    val saved: Long = 0,
+    /** Set once file contents were given to a model on this phone: no online model may continue the task. */
+    val localOnly: Boolean = false
 ) {
     fun to(next: Status): Task {
         check(status.canBecome(next)) { "A task cannot go from ${status.label} to ${next.label}" }
@@ -57,7 +59,7 @@ data class Task(
     fun toMap() = mapOf(
         "id" to id, "request" to request, "created" to created, "mode" to mode.name, "status" to status.name,
         "model" to model, "steps" to steps.map { it.toMap() }, "history" to history.map { messageToMap(it) },
-        "result" to result, "error" to error, "tokens" to tokens, "cost" to cost, "rounds" to rounds, "inFlight" to inFlight, "saved" to saved
+        "result" to result, "error" to error, "tokens" to tokens, "cost" to cost, "rounds" to rounds, "inFlight" to inFlight, "saved" to saved, "localOnly" to localOnly
     )
 
     companion object {
@@ -68,7 +70,7 @@ data class Task(
             Mode.entries.firstOrNull { it.name == m.str("mode") } ?: Mode.REAL,
             Status.entries.firstOrNull { it.name == m.str("status") } ?: Status.FAILED,
             m.str("model"), m["steps"].asList().map { Step.from(it.asMap()) }, m["history"].asList().map { messageFrom(it.asMap()) },
-            m.str("result"), m.str("error"), m.long("tokens"), m.num("cost") ?: 0.0, m.long("rounds").toInt(), m.str("inFlight"), m.long("saved")
+            m.str("result"), m.str("error"), m.long("tokens"), m.num("cost") ?: 0.0, m.long("rounds").toInt(), m.str("inFlight"), m.long("saved"), m["localOnly"] == true
         )
 
         private fun messageToMap(m: Message): Map<String, Any?> = when (m) {

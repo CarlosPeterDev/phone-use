@@ -12,8 +12,11 @@ enum class ActionKind(val label: String, val detail: String) {
     TYPE("Type text", "Write into text fields"),
     SENSITIVE("Sensitive taps", "Send, delete, buy, pay, post, confirm, submit, or a tap on something unreadable"),
     READ_FILES("Read files", "List, search and read inside folders you shared"),
-    CHANGE_FILES("Change files", "Create, copy, move and rename inside shared folders"),
-    DELETE_FILES("Delete files", "Remove files inside shared folders")
+    CHANGE_FILES("Change files", "Create, copy, move, rename, compress and extract in storage you opened up"),
+    DELETE_FILES("Delete files", "Move files to the trash, or empty it"),
+    FILE_CONTENT("Send file contents to the AI", "The text inside a file leaves the phone, unless the model runs on it"),
+    ADB("Use the ADB shell", "Fixed storage commands over Wireless debugging"),
+    APP_DATA("Change app data", "Files in another app's folder under Android/data, obb or media. Always asked.")
 }
 
 enum class Profile(val label: String, val summary: String) {
@@ -26,10 +29,14 @@ fun defaultRules(profile: Profile): Map<ActionKind, Decision> = ActionKind.entri
     when (profile) {
         Profile.STRICT -> if (kind == ActionKind.VIEW_APPS) Decision.ALLOW else Decision.ASK
         Profile.BALANCED -> when (kind) {
-            ActionKind.SENSITIVE, ActionKind.DELETE_FILES, ActionKind.CHANGE_FILES, ActionKind.SCREENSHOT -> Decision.ASK
+            ActionKind.SENSITIVE, ActionKind.DELETE_FILES, ActionKind.SCREENSHOT,
+            ActionKind.FILE_CONTENT, ActionKind.ADB, ActionKind.APP_DATA -> Decision.ASK
             else -> Decision.ALLOW
         }
-        Profile.AUTONOMOUS -> Decision.ALLOW
+        Profile.AUTONOMOUS -> when (kind) {
+            ActionKind.DELETE_FILES, ActionKind.FILE_CONTENT, ActionKind.APP_DATA -> Decision.ASK
+            else -> Decision.ALLOW
+        }
     }
 }
 
@@ -53,6 +60,8 @@ data class PermissionSettings(
         if (kinds.any { it in neverActions }) return Decision.NEVER
         val decisions = kinds.map { rule(active, it) }.toMutableList()
         if (app != null && app in askApps) decisions.add(Decision.ASK)
+        // Another app's files are never changed without a yes, whatever a profile was edited to say.
+        if (ActionKind.APP_DATA in kinds) decisions.add(Decision.ASK)
         return decisions.maxOrNull() ?: Decision.ASK
     }
 

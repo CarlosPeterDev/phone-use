@@ -119,10 +119,6 @@ fun Permissions(app: PhoneUseApp) {
 fun DeviceControl(app: PhoneUseApp) {
     val context = LocalContext.current
     val screen by ScreenService.running.collectAsStateWithLifecycle()
-    var folders by remember { mutableStateOf(app.tasks.files.roots()) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) { app.tasks.files.add(uri); folders = app.tasks.files.roots() }
-    }
     Body {
         Panel {
             Text("Screen control: ${if (screen != null) "on" else "off"}", style = MaterialTheme.typography.titleMedium)
@@ -131,17 +127,6 @@ fun DeviceControl(app: PhoneUseApp) {
             Note("On Android 13 or later, an APK installed from a file may need \"Allow restricted settings\" first: open App info, then the ⋮ menu.")
             Button({ context.openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility settings") }
             TextButton({ context.openScreen(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text("App info") }
-        }
-        Panel {
-            Text("Shared folders", style = MaterialTheme.typography.titleMedium)
-            Note("File tools work only inside folders you add here. Android does not allow sharing the whole storage or the top of Download on some versions; pick a subfolder then.")
-            folders.forEach { (name, uri) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f))
-                    TextButton({ app.tasks.files.remove(uri); folders = app.tasks.files.roots() }) { Text("Remove") }
-                }
-            }
-            OutlinedButton({ pick.launch(null) }) { Text("Add a folder") }
         }
     }
 }

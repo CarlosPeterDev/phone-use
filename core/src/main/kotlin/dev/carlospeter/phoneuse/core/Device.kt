@@ -51,16 +51,3 @@ interface DeviceBackend {
     suspend fun typeText(element: Element?, text: String)
     suspend fun key(key: Key)
 }
-
-/** Files inside folders the user chose to share. Paths look like "Downloads/reports/a.pdf". */
-interface FileBackend {
-    fun list(path: String): String
-    fun read(path: String): String
-    fun search(path: String, query: String): String
-    fun duplicates(path: String): String
-    fun createFolder(path: String)
-    fun copy(from: String, to: String)
-    fun move(from: String, to: String)
-    fun rename(path: String, name: String)
-    fun delete(path: String)
-}

@@ -5,7 +5,11 @@ import android.util.Log
 import dev.carlospeter.phoneuse.core.*
 import dev.carlospeter.phoneuse.device.RealScreen
 import dev.carlospeter.phoneuse.device.ScreenService
-import dev.carlospeter.phoneuse.device.SharedFiles
+import dev.carlospeter.phoneuse.device.AppUsage
+import dev.carlospeter.phoneuse.device.MediaStorage
+import dev.carlospeter.phoneuse.device.SafStorage
+import dev.carlospeter.phoneuse.device.adb.AdbLink
+import android.os.Environment
 import dev.carlospeter.phoneuse.device.VirtualScreen
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +25,31 @@ sealed class Waiting {
 /** Owns the one running task. It lives as long as the process; [AgentService] keeps the process alive. */
 class TaskController(private val context: Context, private val settings: Settings) : UserLink {
     val store = TaskStore(File(context.filesDir, "tasks"))
-    val files = SharedFiles(context)
+    val saf = SafStorage(context)
+    val media = MediaStorage(context)
+    private val allFiles = LocalStorage({
+        if (Environment.isExternalStorageManager()) mapOf("Storage" to Environment.getExternalStorageDirectory()) else emptyMap()
+    })
+    /** Each way into storage is used only while the user has switched it on. */
+    val files = FileManager(
+        CompositeStorage {
+            val ui = settings.ui.value
+            buildList {
+                if (ui.files) { add(saf); add(media) }
+                if (ui.advancedFiles) add(allFiles)
+            }
+        },
+        OperationLog(File(context.filesDir, "file-operations.json"))
+    )
+    private val system = object : SystemStorage {
+        override fun appStorage() = if (settings.ui.value.files) AppUsage.report(context) else throw DeviceException("File management is turned off.")
+        override fun adbUnavailable() = when {
+            !settings.ui.value.adbFiles -> "ADB file access is turned off under Files."
+            !AdbLink.paired(context) -> "PhoneUse is not paired with Wireless debugging."
+            else -> null
+        }
+        override fun adb(command: String) = AdbLink.shell(context, command)
+    }
     val real = RealScreen(context)
     val virtual = VirtualScreen(context)
 
@@ -41,6 +69,8 @@ class TaskController(private val context: Context, private val settings: Setting
     init {
         // Anything still marked running belongs to a process that no longer exists.
         store.recover()
+        // Copies cut off by a restart are marked and their half-written files removed.
+        scope.launch(Dispatchers.IO) { runCatching { files.recover() } }
         _tasks = MutableStateFlow(store.all())
         tasks = _tasks
         if (BuildConfig.DEBUG) allowHttp = setOf("10.0.2.2")
@@ -78,7 +108,7 @@ class TaskController(private val context: Context, private val settings: Setting
         pause = false
         _running.value = task.id
         val agent = Agent(
-            store, { client(it) }, if (task.mode == Mode.REAL) real else virtual, files, this,
+            store, { client(it) }, if (task.mode == Mode.REAL) real else virtual, files, system, this,
             { settings.models.value }, { settings.permissions.value }, context.packageName,
             pauseRequested = { pause }, onUpdate = ::publish
         )

@@ -26,7 +26,8 @@ enum class Page(val title: String, val summary: String = "") {
     TASK("Task"),
     PROVIDERS("Models and providers", "API keys, models, fallback and limits"),
     PERMISSIONS("Permissions", "What the agent may do, and when it asks"),
-    DEVICE("Device control", "Screen control and shared folders"),
+    DEVICE("Device control", "Screen control"),
+    FILES("Files and storage", "File access, search, duplicates, trash, ADB"),
     DISPLAY("Display mode", "Real screen or virtual display"),
     BACKGROUND("Background", "Notifications and battery"),
     ABOUT("About and updates", "Version, licences, releases"),
@@ -86,6 +87,7 @@ fun PhoneUseUi(app: PhoneUseApp, requested: MutableState<Page?>) {
                         Page.PROVIDERS -> Providers(app)
                         Page.PERMISSIONS -> Permissions(app)
                         Page.DEVICE -> DeviceControl(app)
+                        Page.FILES -> FilesScreen(app)
                         Page.DISPLAY -> DisplayMode(app)
                         Page.BACKGROUND -> Background()
                         Page.ABOUT -> About(app)

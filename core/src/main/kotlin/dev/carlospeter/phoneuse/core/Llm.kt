@@ -32,10 +32,13 @@ fun interface Transport {
 }
 
 /** HTTPS only. [allowHttpHosts] exists for tests against a local server and is empty in release builds. */
+private val LOOPBACK = setOf("localhost", "127.0.0.1", "[::1]")
+
 class UrlTransport(private val allowHttpHosts: Set<String> = emptySet()) : Transport {
     override fun send(url: String, headers: Map<String, String>, body: String?): HttpResult {
         val uri = URI(url)
-        if (uri.scheme != "https" && !(uri.scheme == "http" && uri.host in allowHttpHosts)) {
+        // Plain http is accepted only for a server on this phone, where nothing crosses a network.
+        if (uri.scheme != "https" && !(uri.scheme == "http" && (uri.host in allowHttpHosts || uri.host in LOOPBACK))) {
             throw ProviderException("Only HTTPS addresses are allowed", retryOther = false)
         }
         val c = uri.toURL().openConnection() as HttpURLConnection

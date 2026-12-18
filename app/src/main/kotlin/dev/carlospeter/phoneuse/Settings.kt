@@ -51,7 +51,13 @@ data class UiPrefs(
     val checkUpdates: Boolean = true,
     /** "system", "light" or "dark". */
     val theme: String = "system",
-    val mode: Mode = Mode.REAL
+    val mode: Mode = Mode.REAL,
+    /** Standard storage access: folders you pick and the media library. Off until turned on. */
+    val files: Boolean = false,
+    /** Advanced file management: Android's All files access. Off until turned on. */
+    val advancedFiles: Boolean = false,
+    /** Fixed storage commands over Wireless debugging. Off until turned on. */
+    val adbFiles: Boolean = false
 )
 
 /** The user's choices, kept in one private file. Only the app's own screens write it. */
@@ -96,7 +102,8 @@ class Settings(context: Context) {
                 "fallback" to m.fallback, "maxSteps" to m.maxSteps, "maxTokens" to m.maxTokensPerTask, "maxCost" to m.maxCostPerTask
             ),
             "permissions" to _permissions.value.toMap(),
-            "ui" to mapOf("onboarded" to u.onboarded, "checkUpdates" to u.checkUpdates, "theme" to u.theme, "mode" to u.mode.name)
+            "ui" to mapOf("onboarded" to u.onboarded, "checkUpdates" to u.checkUpdates, "theme" to u.theme, "mode" to u.mode.name,
+                "files" to u.files, "advancedFiles" to u.advancedFiles, "adbFiles" to u.adbFiles)
         ))
         val temp = File(file.path + ".tmp")
         temp.writeText(text)
@@ -121,6 +128,7 @@ class Settings(context: Context) {
         m["onboarded"] as? Boolean ?: false,
         m["checkUpdates"] as? Boolean ?: true,
         m["theme"] as? String ?: "system",
-        Mode.entries.firstOrNull { it.name == m["mode"] } ?: Mode.REAL
+        Mode.entries.firstOrNull { it.name == m["mode"] } ?: Mode.REAL,
+        m["files"] == true, m["advancedFiles"] == true, m["adbFiles"] == true
     )
 }

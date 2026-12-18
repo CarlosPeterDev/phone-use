@@ -38,6 +38,9 @@ data class ProviderConfig(
     val enabled: Boolean = true,
     val models: List<ModelConfig> = emptyList()
 ) {
+    /** A server on this phone itself, such as a model run in Termux. Nothing sent to it leaves the phone. */
+    val onDevice: Boolean get() = runCatching { java.net.URI(baseUrl).host in setOf("localhost", "127.0.0.1", "[::1]", "::1") }.getOrDefault(false)
+
     fun toMap() = mapOf("id" to id, "kind" to kind.name, "name" to name, "url" to baseUrl, "enabled" to enabled, "models" to models.map { it.toMap() })
 
     companion object {

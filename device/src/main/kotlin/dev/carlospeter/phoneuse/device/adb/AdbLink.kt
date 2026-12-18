@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import dev.carlospeter.phoneuse.core.DeviceException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.android.AdbMdns
@@ -33,9 +34,9 @@ private const val LOCAL = "127.0.0.1"
 private const val TAG = "PhoneUseAdb"
 
 /**
- * PhoneUse's own connection to this phone's Wireless debugging. It is used for two things only: pairing,
- * and starting [DisplayService]. It is closed as soon as that helper has answered.
- * Public functions are for the main thread.
+ * PhoneUse's own connection to this phone's Wireless debugging. It is used for three things only: pairing,
+ * starting [DisplayService], and [shell], which runs one fixed command built by [AdbCommands]. Each connection
+ * is closed as soon as it has answered. Except [shell], public functions are for the main thread.
  */
 object AdbLink {
     const val MIN_SDK = 31
@@ -155,9 +156,66 @@ object AdbLink {
         }
     }
 
+    private val shellLock = Any()
+
     /**
-     * The only command PhoneUse ever sends over Android debugging: start its own helper from its own APK.
-     * Nothing a person, a page or a model writes can reach it, and odd characters are refused.
+     * Runs one command that [AdbCommands] built (never text from a model) as the shell user and returns its
+     * output. Call off the main thread. Throws [DeviceException] with a message fit to show when it cannot.
+     */
+    fun shell(context: Context, command: String): String = synchronized(shellLock) {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "shell() blocks and must not run on the main thread" }
+        val app = context.applicationContext
+        if (!paired(app)) throw DeviceException("PhoneUse is not paired with Wireless debugging. Pair it under Display mode first.")
+        val announced = runCatching { discover(app, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 10_000) }.getOrNull()
+        val port = announced ?: prefs(app).getInt("port", -1).takeIf { it > 0 } ?: throw DeviceException(LinkProblem.NO_WIRELESS_DEBUGGING.message)
+        val identity = AdbIdentity.load(app)
+        try {
+            if (!identity.connect(LOCAL, port)) throw DeviceException("Could not connect to Wireless debugging.")
+            prefs(app).edit().putInt("port", port).apply()
+            val stream = identity.openStream("shell:$command; echo \"[exit \$?]\"")
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    val input = stream.openInputStream()
+                    val buffer = ByteArray(4096)
+                    while (out.length < 200_000) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        synchronized(out) { out.append(String(buffer, 0, n)) }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            try {
+                reader.join(25_000)
+            } catch (e: InterruptedException) {
+                runCatching { stream.close() }
+                throw e
+            }
+            if (reader.isAlive) {
+                runCatching { stream.close() }
+                throw DeviceException("The command did not finish within 25 seconds and was stopped.")
+            }
+            runCatching { stream.close() }
+            val text = synchronized(out) { out.toString() }
+            val code = Regex("\\[exit (\\d+)]\\s*$").find(text)
+            val body = text.replace(Regex("\\[exit \\d+]\\s*$"), "").trim()
+            if (code == null) throw DeviceException("The shell gave no exit status. Output: ${body.take(500)}")
+            if (code.groupValues[1] != "0") throw DeviceException("The command failed (exit ${code.groupValues[1]}). ${body.take(500)}".trim())
+            body.ifEmpty { "Done." }
+        } catch (e: AdbPairingRequiredException) {
+            prefs(app).edit().putBoolean("paired", false).apply()
+            throw DeviceException(LinkProblem.NOT_PAIRED.message)
+        } catch (e: AdbAuthenticationFailedException) {
+            prefs(app).edit().putBoolean("paired", false).apply()
+            throw DeviceException(LinkProblem.NOT_PAIRED.message)
+        } finally {
+            runCatching { identity.disconnect() }
+        }
+    }
+
+    /**
+     * The command that starts PhoneUse's own helper from its own APK. Nothing a person, a page or a model
+     * writes can reach it, and odd characters are refused.
      */
     internal fun serverCommand(apk: String, packageName: String, token: String, userId: Int): String {
         require(apk.startsWith("/") && apk.endsWith(".apk") && apk.all { it.isLetterOrDigit() || it in "/._-=~+" }) { "Unexpected APK path" }

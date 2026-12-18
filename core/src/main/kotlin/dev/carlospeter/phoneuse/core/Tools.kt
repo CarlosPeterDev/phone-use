@@ -76,15 +76,43 @@ object Tools {
             Param("key", Type.STRING, "Which key", options = Key.entries.map { it.name.lowercase() })
         )),
         ToolSpec("wait", "Wait for the screen to settle.", listOf(int("seconds", "1 to 30"))),
-        ToolSpec("list_files", "List a folder. An empty path lists the shared folders.", listOf(text("path", "Folder path", false))),
-        ToolSpec("read_file", "Read a text file.", listOf(path)),
-        ToolSpec("search_files", "Find files by name under a folder.", listOf(path, text("query", "Part of the name"))),
-        ToolSpec("find_duplicates", "Find files with identical contents under a folder.", listOf(path)),
+        ToolSpec("list_files", "List a folder. An empty path lists the storage you may use.", listOf(text("path", "Folder path", false))),
+        ToolSpec("read_file", "Read a text file. Its contents are sent to you.", listOf(path)),
+        ToolSpec("file_info", "Size, date, type and SHA-256 of one file, without sending its contents.", listOf(path)),
+        ToolSpec("compare_files", "Check whether two files have identical contents.", listOf(text("first", "A file"), text("second", "Another file"))),
+        ToolSpec("search_files", "Find files under a folder. All filters are optional and combine.", listOf(
+            text("path", "Folder; empty for everything", false), text("query", "Words that must appear in the path", false),
+            Param("type", Type.STRING, "Kind of file", false, Category.entries.map { it.name.lowercase() }),
+            int("min_mb", "At least this many megabytes", false), int("newer_than_days", "Changed in the last N days", false),
+            int("older_than_days", "Not changed for N days", false)
+        )),
+        ToolSpec("find_duplicates", "Find files with identical contents (by SHA-256) under a folder.", listOf(path)),
+        ToolSpec("storage_report", "What takes up space under a folder: by type, by folder, largest files.", listOf(path)),
         ToolSpec("create_folder", "Create a folder.", listOf(path)),
-        ToolSpec("copy_file", "Copy a file.", listOf(text("from", "Source file"), text("to", "New file path"))),
-        ToolSpec("move_file", "Move a file.", listOf(text("from", "Source file"), text("to", "New file path"))),
+        ToolSpec("copy_file", "Copy one file; the copy is verified.", listOf(text("from", "Source file"), text("to", "New file path"))),
+        ToolSpec("move_file", "Move one file.", listOf(text("from", "Source file"), text("to", "New file path"))),
         ToolSpec("rename_file", "Rename a file or folder.", listOf(path, text("name", "New name, without slashes"))),
-        ToolSpec("delete_file", "Delete one file.", listOf(path)),
+        ToolSpec("delete_file", "Move one file to the trash, or remove an empty folder.", listOf(path)),
+        ToolSpec("move_files", "Move many files into one folder. The user sees the list first.", listOf(text("paths", "One file path per line"), text("to", "Destination folder"))),
+        ToolSpec("delete_files", "Move many files to the trash. The user sees the list first.", listOf(text("paths", "One file path per line"))),
+        ToolSpec("organize_folder", "Sort the loose files of a folder into subfolders. The user sees the plan first.", listOf(
+            path, Param("by", Type.STRING, "Group by", options = listOf("type", "month"))
+        )),
+        ToolSpec("batch_rename", "Rename every file in a folder to prefix-001, prefix-002 and so on, oldest first.", listOf(path, text("prefix", "Start of the new names"))),
+        ToolSpec("compress", "Make a zip archive of a file or folder, for example as a backup.", listOf(path, text("to", "New .zip path"))),
+        ToolSpec("extract", "Extract a zip archive into a new folder.", listOf(path, text("to", "New folder path"))),
+        ToolSpec("list_trash", "Files in the trash, with the id needed to restore each."),
+        ToolSpec("restore_file", "Put a file from the trash back.", listOf(text("id", "Id from list_trash"))),
+        ToolSpec("empty_trash", "Permanently delete everything in the trash. Cannot be undone."),
+        ToolSpec("app_storage", "How much storage each app uses."),
+        ToolSpec("adb_inspect", "Read-only look through the ADB shell at shared storage (/sdcard/…) and packages. Only if the user set up ADB.", listOf(
+            Param("what", Type.STRING, "What to look at", options = AdbCommands.Read.entries.map { it.name.lowercase() }),
+            text("target", "A /sdcard path, or a package name for package_info", false)
+        )),
+        ToolSpec("adb_change", "Change shared storage through the ADB shell. Permanent: there is no trash here.", listOf(
+            Param("action", Type.STRING, "What to do", options = AdbCommands.Change.entries.map { it.name.lowercase() }),
+            text("path", "A /sdcard path"), text("to", "Destination for copy and move", false)
+        )),
         ToolSpec("ask_user", "Ask the user a question and wait for the answer.", listOf(text("question", "The question"))),
         ToolSpec("finish", "End the task with a report.", listOf(
             Param("success", Type.BOOL, "True only if you saw on screen or in a tool result that the goal was reached"),
@@ -94,7 +122,7 @@ object Tools {
 
     fun byName(name: String) = all.firstOrNull { it.name == name }
 
-    private val fileTools = setOf("list_files", "read_file", "search_files", "find_duplicates", "create_folder", "copy_file", "move_file", "rename_file", "delete_file")
+    private val fileTools = all.map { it.name }.run { subList(indexOf("list_files"), indexOf("adb_change") + 1).toSet() }
 
     fun isFileTool(name: String) = name in fileTools
 }

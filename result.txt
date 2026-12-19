@@ -1,0 +1,1 @@
+status=COMPLETED waiting=false  | Understanding the request / Using mock-model · Test provider / Next: open_app. / Open Settings / Next: tap. / Waiting: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Approved: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Next: finish. / Opened the network settings page and saw its entries.

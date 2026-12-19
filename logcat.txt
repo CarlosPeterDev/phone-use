@@ -1,0 +1,400 @@
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.android.carrierconfig inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.android.calllogbackup inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.inputmethod.latin inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.ext.services inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.apps.wellbeing inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Receiver with filter android.content.IntentFilter@883afb8 already registered for pid 1558, callerPackage is com.google.android.inputmethod.latin
+W/ActivityManager(  517): com.google.android.devicelockcontroller inode == 0 (b/152760674)
+W/ActivityManager(  517): com.google.android.gms inode == 0 (b/152760674)
+W/ActivityManager(  517): Slow operation: 228ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 233ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 233ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 235ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 235ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 116ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 133ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 137ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 137ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 137ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 137ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 63ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 114ms so far, now at startProcess: done starting proc!
+W/ActivityManager(  517): Slow operation: 228ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 238ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 239ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 239ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 239ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 235ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 242ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 250ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 250ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 250ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 250ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 239ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 356ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 359ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 359ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 359ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 360ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 358ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 377ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 377ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 377ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 377ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 377ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 374ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 381ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 381ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 381ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 381ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 381ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 315ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 327ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 328ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 328ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 328ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 328ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 57ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 58ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 59ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 59ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 59ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 549ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+W/ActivityManager(  517): Slow operation: 70ms so far, now at finishAttachApplicationInner: after mServices.attachApplicationLocked
+W/ActivityManager(  517): Slow operation: 70ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+W/ActivityManager(  517): Receiver with filter android.content.IntentFilter@cd155e7 already registered for pid 1681, callerPackage is com.google.android.googlequicksearchbox
+W/ActivityManager(  517): Receiver with filter android.content.IntentFilter@6618e04 already registered for pid 1763, callerPackage is com.google.android.googlequicksearchbox
+W/ActivityManager(  517): Slow operation: 73ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 73ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 69ms so far, now at startProcess: done creating new process record
+W/ActivityManager(  517): Slow operation: 71ms so far, now at startProcess: stepping in to startProcess
+W/ActivityManager(  517): Slow operation: 72ms so far, now at startProcess: done starting proc!
+W/ActivityManager(  517): Slow operation: 53ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 53ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 54ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 54ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 78ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 78ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 79ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 79ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Unable to start service Intent { cmp=com.google.android.as/aig } U=0: not found
+W/ActivityManager(  517): Slow operation: 94ms so far, now at attachApplicationLocked: immediately before bindApplication
+W/ActivityManager(  517): Slow operation: 200ms so far, now at attachApplicationLocked: immediately after bindApplication
+W/ActivityManager(  517): Slow operation: 200ms so far, now at attachApplicationLocked: after updateLruProcessLocked
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 315ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 315ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 315ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 315ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 56ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 56ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 63ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 63ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 64ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 65ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 74ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 70ms so far, now at startProcess: done starting proc!
+W/ActivityManager(  517): Slow operation: 141ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 142ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 142ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 142ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 142ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 136ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 165ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 306ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 306ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 306ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 306ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 142ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 143ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 143ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 143ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 143ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Foreground service started from background can not have location/camera/microphone access: service com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.libs.dataservice.superpacks.SuperpacksForegroundTaskService
+W/ActivityManager(  517): Slow operation: 54ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 83ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 83ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 83ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 84ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 92ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 224ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 226ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 235ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 236ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 60ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 67ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 70ms so far, now at startProcess: done updating pids map
+E/ActivityManager(  517): ANR in com.google.android.apps.nexuslauncher (com.google.android.apps.nexuslauncher/.NexusLauncherActivity)
+E/ActivityManager(  517): PID: 1078
+E/ActivityManager(  517): Reason: Input dispatching timed out (Application does not have a focused window)
+E/ActivityManager(  517): Parent: com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+E/ActivityManager(  517): ErrorId: ba73742f-5345-481d-8ab4-af05dc365c42
+E/ActivityManager(  517): Frozen: false
+E/ActivityManager(  517): Load: 14.39 / 3.14 / 1.03
+E/ActivityManager(  517): ----- Output from /proc/pressure/memory -----
+E/ActivityManager(  517): some avg10=12.35 avg60=2.96 avg300=0.65 total=2928974
+E/ActivityManager(  517): full avg10=1.93 avg60=0.40 avg300=0.08 total=600976
+E/ActivityManager(  517): ----- End output from /proc/pressure/memory -----
+E/ActivityManager(  517): ----- Output from /proc/pressure/cpu -----
+E/ActivityManager(  517): some avg10=71.71 avg60=24.86 avg300=6.00 total=20369531
+E/ActivityManager(  517): full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+E/ActivityManager(  517): ----- End output from /proc/pressure/cpu -----
+E/ActivityManager(  517): ----- Output from /proc/pressure/io -----
+E/ActivityManager(  517): some avg10=13.79 avg60=4.81 avg300=1.18 total=4048954
+E/ActivityManager(  517): full avg10=0.23 avg60=0.29 avg300=0.08 total=373440
+E/ActivityManager(  517): ----- End output from /proc/pressure/io -----
+E/ActivityManager(  517): 
+E/ActivityManager(  517): CPU usage from 3003ms to -6717ms ago (2026-12-19 18:27:19.735 to 2026-12-19 18:27:29.456):
+E/ActivityManager(  517):   32% 517/system_server: 24% user + 8.4% kernel / faults: 31435 minor 2198 major
+E/ActivityManager(  517):   19% 1078/com.google.android.apps.nexuslauncher: 5.7% user + 13% kernel / faults: 28832 minor 382 major
+E/ActivityManager(  517):   15% 1763/com.google.android.googlequicksearchbox:search: 11% user + 3.9% kernel / faults: 40798 minor 3187 major
+E/ActivityManager(  517):   9.5% 41/kswapd0: 0% user + 9.5% kernel
+E/ActivityManager(  517):   8.4% 1418/com.google.android.gms.persistent: 6.4% user + 2% kernel / faults: 21483 minor 1054 major
+E/ActivityManager(  517):   7.8% 388/android.hardware.graphics.composer3-service.ranchu: 0.1% user + 7.7% kernel / faults: 13 minor 129 major
+E/ActivityManager(  517):   7.8% 1558/com.google.android.inputmethod.latin: 6.1% user + 1.6% kernel / faults: 10105 minor 1767 major
+E/ActivityManager(  517):   6% 1470/com.google.android.gms: 4.9% user + 1% kernel / faults: 6147 minor 2819 major
+E/ActivityManager(  517):   5.9% 1774/com.google.android.youtube: 4.8% user + 1% kernel / faults: 13040 minor 209 major
+E/ActivityManager(  517):   5.8% 1754/com.google.android.apps.youtube.music: 4.5% user + 1.2% kernel / faults: 14183 minor 1243 major
+E/ActivityManager(  517): 100% TOTAL: 53% user + 44% kernel + 1.5% softirq
+E/ActivityManager(  517): CPU usage from 355ms to 1612ms later (2026-12-19 18:27:23.094 to 2026-12-19 18:27:24.351):
+E/ActivityManager(  517):   49% 517/system_server: 38% user + 10% kernel / faults: 7628 minor 1066 major
+E/ActivityManager(  517):     14% 525/Signal Catcher: 9% user + 5.4% kernel
+E/ActivityManager(  517):     11% 567/PackageManagerB: 10% user + 0.9% kernel
+E/ActivityManager(  517):     4.5% 528/HeapTaskDaemon: 4.5% user + 0% kernel
+E/ActivityManager(  517):     2.7% 536/android.fg: 2.7% user + 0% kernel
+E/ActivityManager(  517):     1.8% 517/system_server: 0.9% user + 0.9% kernel
+E/ActivityManager(  517):     1.8% 546/ActivityManager: 1.8% user + 0% kernel
+E/ActivityManager(  517):     1.8% 2852/AnrAuxiliaryTas: 0% user + 1.8% kernel
+E/ActivityManager(  517):     0.9% 527/Jit thread pool: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 532/binder:517_1: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 539/android.display: 0% user + 0.9% kernel
+E/ActivityManager(  517):     0.9% 551/OomAdjuster: 0% user + 0.9% kernel
+E/ActivityManager(  517):     0.9% 552/batterystats-ha: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 606/oregroundThread: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 618/InputReader: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 1900/binder:517_15: 0.9% user + 0% kernel
+E/ActivityManager(  517):    +0% 2919/binder:517_8: 0% user + 0% kernel
+E/ActivityManager(  517):   33% 1078/com.google.android.apps.nexuslauncher: 3.8% user + 29% kernel / faults: 3546 minor 86 major
+E/ActivityManager(  517):     31% 1947/RenderThread: 1.9% user + 29% kernel
+E/ActivityManager(  517):     3.8% 1126/launcher-loader: 2.8% user + 0.9% kernel
+E/ActivityManager(  517):    +0% 2905/binder:1078_9: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2921/llpaper.recents: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2949/launcher-loader: 0% user + 0% kernel
+E/ActivityManager(  517):   29% 1558/com.google.android.inputmethod.latin: 26% user + 2.9% kernel / faults: 5737 minor 1713 major
+E/ActivityManager(  517):     21% 1625/Light-P0-2: 20% user + 0.9% kernel
+E/ActivityManager(  517):     2.9% 1577/HeapTaskDaemon: 1.9% user + 0.9% kernel
+E/ActivityManager(  517):     1.9% 1744/sp-control-1: 1.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 1576/Jit thread pool: 0.9% user + 0% kernel
+E/ActivityManager(  517):    +0% 2920/pool-5-thread-1: 0% user + 0% kernel
+E/ActivityManager(  517):   9% 388/android.hardware.graphics.composer3-service.ranchu: 0.9% user + 8.1% kernel
+E/ActivityManager(  517):     8.1% 426/binder:388_3: 0% user + 8.1% kernel
+E/ActivityManager(  517):   9.8% 1763/com.google.android.googlequicksearchbox:search: 8.9% user + 0.9% kernel / faults: 1344 minor 186 major
+E/ActivityManager(  517):     1.9% 2530/EventBus0: 1.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 2322/BG Thread #1: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 2374/SharedPreferenc: 0% user + 0.9% kernel
+E/ActivityManager(  517):     0.9% 2395/Lite Thread #0: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 2757/Blocking Thread: 0.9% user + 0% kernel
+E/ActivityManager(  517):    +0% 2910/SharedPreferenc: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2912/UserFacingBlock: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2915/binder:1763_7: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2918/UserFacingBlock: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2923/CookieMonsterCl: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2924/CookieMonsterBa: 0% user + 0% kernel
+E/ActivityManager(  517):   6.6% 827/com.android.systemui: 5.7% user + 0.9% kernel / faults: 2477 minor
+E/ActivityManager(  517):     2.8% 838/HeapTaskDaemon: 2.8% user + 0% kernel
+E/ActivityManager(  517):   6.8% 1418/com.google.android.gms.persistent: 4.9% user + 1.9% kernel / faults: 2494 minor 372 major
+E/ActivityManager(  517):     2.9% 1426/HeapTaskDaemon: 1.9% user + 0.9% kernel
+E/ActivityManager(  517):     0.9% 1966/binder:1418_6: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 2546/binder:1418_8: 0.9% user + 0% kernel
+E/ActivityManager(  517):   4.9% 1657/com.google.android.as: 2.9% user + 1.9% kernel / faults: 1189 minor 162 major
+E/ActivityManager(  517):     1.9% 2667/aiai-screen-con: 0.9% user + 0.9% kernel
+E/ActivityManager(  517):     0.9% 2095/aiai-min-shared: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 2666/aiai-fedass-0: 0% user + 0.9% kernel
+E/ActivityManager(  517):    +0% 2916/greco: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2917/greco: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2928/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2929/vkp-mediapipe-1: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2932/ocr_det_0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2933/ocr_det_0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2934/ocr_det_0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2937/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2938/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2939/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2941/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2942/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2948/vkp-mediapipe-0: 0% user + 0% kernel
+E/ActivityManager(  517):   3.6% 400/surfaceflinger: 0% user + 3.6% kernel / faults: 3 major
+E/ActivityManager(  517):     2.7% 419/RenderEngine: 0% user + 2.7% kernel
+E/ActivityManager(  517):     0.9% 434/app: 0.9% user + 0% kernel
+E/ActivityManager(  517):     0.9% 436/RegionSampling: 0% user + 0.9% kernel
+E/ActivityManager(  517):   3.9% 1754/com.google.android.apps.youtube.music: 1.9% user + 1.9% kernel / faults: 639 minor 125 major
+E/ActivityManager(  517):    +0% 2900/Blocking Thread: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2904/Lite Thread #1: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2913/CsiReporter-0: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2926/ThreadPoolServi: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2927/ThreadPoolForeg: 0% user + 0% kernel
+E/ActivityManager(  517):    +0% 2930/network: 0% user + 0% kernel
+E/ActivityManager(  517):   2.3% 41/kswapd0: 0% user + 2.3% kernel
+E/ActivityManager(  517):   2.3% 71/kworker/1:2H-kblockd: 0% user + 2.3% kernel
+E/ActivityManager(  517):   13% 2534/com.google.android.dialer: 9.2% user + 4.6% kernel / faults: 343 minor 1 major
+E/ActivityManager(  517):     4.6% 2681/BG Thread #0: 4.6% user + 0% kernel
+E/ActivityManager(  517):     4.6% 2693/BG Thread #1: 0% user + 4.6% kernel
+E/ActivityManager(  517):     4.6% 2703/BG Thread #2: 4.6% user + 0% kernel
+E/ActivityManager(  517):   1.8% 452/logcat: 0% user + 1.8% kernel
+E/ActivityManager(  517):   1.9% 828/com.google.android.permissioncontroller: 0.9% user + 0.9% kernel / faults: 73 minor
+E/ActivityManager(  517):     0.9% 1007/RoleControllerS: 0.9% user + 0% kernel
+E/ActivityManager(  517):   0.7% 10/kworker/u4:1-ext4-rsv-conversion: 0% user + 0.7% kernel
+E/ActivityManager(  517):   0.7% 131/logd: 0.7% user + 0% kernel / faults: 11 minor
+E/ActivityManager(  517):   0.7% 188/jbd2/dm-40-8: 0% user + 0.7% kernel
+E/ActivityManager(  517):   0.7% 282/kworker/0:2H-kblockd: 0% user + 0.7% kernel
+E/ActivityManager(  517):   0.8% 335/statsd: 0% user + 0.8% kernel / faults: 9 minor
+E/ActivityManager(  517):     0.8% 577/statsd.writer: 0% user + 0.8% kernel
+E/ActivityManager(  517):   0.9% 396/audioserver: 0.9% user + 0% kernel
+E/ActivityManager(  517):   0.9% 1013/com.google.android.bluetooth: 0.9% user + 0% kernel / faults: 2 minor 20 major
+E/ActivityManager(  517):   0.9% 1037/com.android.phone: 0% user + 0.9% kernel / faults: 68 minor 2 major
+E/ActivityManager(  517):   0.9% 1470/com.google.android.gms: 0% user + 0.9% kernel / faults: 112 minor 13 major
+E/ActivityManager(  517):   0.9% 1566/com.google.android.apps.wellbeing: 0.9% user + 0% kernel / faults: 10 minor 13 major
+E/ActivityManager(  517):   4.6% 2425/com.google.android.gm: 4.6% user + 0% kernel / faults: 947 minor 5 major
+E/ActivityManager(  517):     4.6% 2425/ogle.android.gm: 4.6% user + 0% kernel
+E/ActivityManager(  517):    +0% 2922/BG Thread #0: 0% user + 0% kernel
+E/ActivityManager(  517):   4.6% 2641/com.android.chrome: 4.6% user + 0% kernel / faults: 174 minor 1 major
+E/ActivityManager(  517):     4.6% 2792/CrAsyncTask #1: 4.6% user + 0% kernel
+E/ActivityManager(  517):  +0% 2945/sh: 0% user + 0% kernel
+E/ActivityManager(  517):  +0% 2947/cmd: 0% user + 0% kernel
+E/ActivityManager(  517): 100% TOTAL: 55% user + 43% kernel + 1.2% softirq
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.apps.nexuslauncher/com.android.quickstep.TouchInteractionService in 1000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener in 11000ms for connection
+W/ActivityManager(  517): setHasOverlayUi called on unknown pid: 1078
+W/ActivityManager(  517): Slow operation: 478ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 478ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 478ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 481ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 482ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 123ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+W/ActivityManager(  517): Slow operation: 148ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 152ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 152ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 153ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 153ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 140ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 51ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 105ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): finishReceiver: no app for android.os.BinderProxy@ad5c310
+W/ActivityManager(  517): Unable to start service Intent { act=com.google.android.gms.home.service.START pkg=com.google.android.gms } U=0: not found
+W/ActivityManager(  517): Unbind failed: could not find connection for android.os.BinderProxy@1e5786f
+W/ActivityManager(  517): Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+W/ActivityManager(  517): finishReceiver: no app for android.os.BinderProxy@2e35cb8
+--------- beginning of main
+E/ActivityManager(  517): Cannot find package for uid: 1013
+W/ActivityManager(  517): setHasOverlayUi called on unknown pid: 3430
+W/ActivityManager(  517): Receiver with filter android.content.IntentFilter@2ee50ae already registered for pid 4304, callerPackage is com.google.android.googlequicksearchbox
+E/ActivityManager(  517): Sending non-protected broadcast com.android.settings.battery.action.PERIODIC_JOB_RECHECK from system 1038:com.android.settings/1000 pkg com.android.settings
+E/ActivityManager(  517): java.lang.Throwable
+E/ActivityManager(  517): 	at com.android.server.am.ActivityManagerService.checkBroadcastFromSystem(ActivityManagerService.java:14306)
+E/ActivityManager(  517): 	at com.android.server.am.ActivityManagerService.broadcastIntentLockedTraced(ActivityManagerService.java:15131)
+E/ActivityManager(  517): 	at com.android.server.am.ActivityManagerService.broadcastIntentLocked(ActivityManagerService.java:14370)
+E/ActivityManager(  517): 	at com.android.server.am.ActivityManagerService.broadcastIntentWithFeature(ActivityManagerService.java:15336)
+E/ActivityManager(  517): 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2653)
+E/ActivityManager(  517): 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:2720)
+E/ActivityManager(  517): 	at android.os.Binder.execTransactInternal(Binder.java:1339)
+E/ActivityManager(  517): 	at android.os.Binder.execTransact(Binder.java:1275)
+I/PhoneUse( 4274): screen control connected in process 4274
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gm/com.android.email.job.MigrateDaJob$MigrateDaJobService in 1000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gm/com.android.email.job.BootCompletedJob$BootCompletedJobService in 10999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gm/androidx.work.impl.background.systemjob.SystemJobService in 20999ms for connection
+W/ActivityManager(  517): finishReceiver: no app for android.os.BinderProxy@44af744
+W/ActivityManager(  517): ProcessRecord{17ba022 0:com.google.android.gm/u0a141} is attached to a previous process 2425
+W/ActivityManager(  517): Slow operation: 214ms so far, now at startProcess: asking zygote to start proc
+W/ActivityManager(  517): Slow operation: 261ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 261ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 261ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 261ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 261ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Slow operation: 99ms so far, now at startProcess: returned from zygote!
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: done updating battery stats
+W/ActivityManager(  517): Slow operation: 108ms so far, now at startProcess: building log message
+W/ActivityManager(  517): Slow operation: 109ms so far, now at startProcess: starting to update pids map
+W/ActivityManager(  517): Slow operation: 110ms so far, now at startProcess: done updating pids map
+W/ActivityManager(  517): Foreground service started from background can not have location/camera/microphone access: service com.google.android.apps.messaging/com.google.apps.tiktok.concurrent.InternalForegroundService
+W/ActivityManager(  517): Unable to start service Intent { act=android.settings.hats.START_SERVICE pkg=com.google.android.settings.intelligence (has extras) } U=0: not found
+E/ActivityManager(  517): Unable to freeze binder for 4578: -11
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.settings.intelligence/.modules.routines.impl.PruneDatabaseJobService in 1000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.settings.intelligence/.modules.routines.impl.ComputeNewInferencesJobService in 11000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.settings.intelligence/.modules.routines.impl.RoutinesJobIntentService in 21000ms for connection
+W/ActivityManager(  517): Unable to start service Intent { act=com.google.android.play.core.splitinstall.BIND_SPLIT_INSTALL_SERVICE pkg=com.android.vending } U=0: not found
+W/ActivityManager(  517): Foreground service started from background can not have location/camera/microphone access: service com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.libs.dataservice.superpacks.SuperpacksForegroundTaskService
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.wearable.service.WearableService in 1000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.server.HardwareArProviderService in 11000ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.clearcut.debug.ClearcutDebugDumpService in 21000ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.nearby.exposurenotification.service.ExposureMatchingService in 30999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.server.GoogleLocationService in 40999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.location.fused.FusedLocationService in 50999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.thunderbird.EmergencyPersistentService in 60999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.contextmanager.service.ContextManagerService in 70999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.location.geocode.GeocodeService in 80999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentBoundBrokerService in 90999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.gcm.GcmService in 100999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.nearby.sharing.ReceiveSurfaceService in 110999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.gcm.nts.SchedulerService in 120999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentDirectBootAwareApiService in 130999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.auth.setup.devicesignals.LockScreenService in 140999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentApiService in 150999ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.location.persistent.LocationPersistentService in 160999ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.lockbox.service.LockboxBrokerService in 170998ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.geotimezone.GeoTimeZoneService in 180998ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentIntentOperationService in 190998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.common.stats.GmsCoreStatsService in 200998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.GoogleLocationManagerService in 210998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/com.google.android.location.network.NetworkLocationService in 220998ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.nearby.exposurenotification.service.ExposureNotificationInternalService in 230998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.nearby.messages.service.NearbyMessagesService in 240998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.deviceconnection.service.DeviceConnectionWatcherService in 250998ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.GmsIntentOperationService in 260997ms for start-requested
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.icing.service.IndexService in 270997ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.GmsBoundBrokerService in 280997ms for connection
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.container.ExternalFileApkService in 290997ms for start-requested
+W/ActivityManager(  517): Rescheduling restart of crashed service com.google.android.gms/.chimera.GmsIntentOperationService in 10050ms for other
+W/ActivityManager(  517): Rescheduling restart of crashed service com.google.android.gms/.icing.service.IndexService in 20050ms for other
+W/ActivityManager(  517): Rescheduling restart of crashed service com.google.android.gms/.chimera.GmsBoundBrokerService in 30050ms for other
+W/ActivityManager(  517): Rescheduling restart of crashed service com.google.android.gms/.chimera.container.ExternalFileApkService in 40050ms for other
+W/ActivityManager(  517): Unable to start service Intent { act=com.google.android.gms.home.service.START pkg=com.google.android.gms } U=0: not found
+W/ActivityManager(  517): Unbind failed: could not find connection for android.os.BinderProxy@255e820
+W/ActivityManager(  517): Scheduling restart of crashed service com.google.android.gms/.chimera.UiIntentOperationService in 1000ms for start-requested
+I/PhoneUseTest( 4274): started=true
+I/PhoneUseTest( 4274): status=RUNNING waiting=false  | Understanding the request / Using mock-model · Test provider / Next: open_app. / Open Settings
+I/PhoneUseTest( 4274): status=WAITING waiting=true  | Understanding the request / Using mock-model · Test provider / Next: open_app. / Open Settings / Next: tap. / Waiting: Tap "Network & internet Mobile, Wi‑Fi, hotspot"
+I/PhoneUseTest( 4274): status=RUNNING waiting=false  | Understanding the request / Using mock-model · Test provider / Next: open_app. / Open Settings / Next: tap. / Waiting: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Approved: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Tap "Network & internet Mobile, Wi‑Fi, hotspot"
+W/ActivityManager(  517): Unable to start service Intent { act=com.google.android.gms.drive.ApiService.RESET_AFTER_BOOT flg=0x4 cmp=com.google.android.gms/.drive.api.ApiService (has extras) } U=0: not found
+I/PhoneUseTest( 4274): status=COMPLETED waiting=false  | Understanding the request / Using mock-model · Test provider / Next: open_app. / Open Settings / Next: tap. / Waiting: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Approved: Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Tap "Network & internet Mobile, Wi‑Fi, hotspot" / Next: finish. / Opened the network settings page and saw its entries.

@@ -175,3 +175,30 @@ class FreeExampleTest {
         assertTrue(r.skipped.isEmpty())
     }
 }
+
+class OnDevicePromptTest {
+    private val req = """{"model":"m","messages":[{"role":"system","content":"Be careful."},{"role":"user","content":"Open settings"},
+      {"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"read_screen","arguments":"{}"}}]},
+      {"role":"tool","tool_call_id":"1","content":"Home screen"}],
+      "tools":[{"type":"function","function":{"name":"open_app","description":"Open an app","parameters":{"type":"object","properties":{"name":{"type":"string"}}}}}]}"""
+
+    @Test fun promptListsToolsAndHistory() {
+        val p = OnDevicePrompt.prepare(req)
+        assertTrue(p.system.contains("open_app(name)"))
+        assertTrue(p.user.contains("USER: Open settings") && p.user.contains("TOOL RESULT: Home screen"))
+    }
+
+    @Test fun readsToolCallEvenInsideFencesAndChatter() {
+        val out = OnDevicePrompt.toResponse("Sure!\n```json\n{\"tool\":\"open_app\",\"args\":{\"name\":\"Settings {x}\"}}\n```", setOf("open_app"), 10, 5)
+        val call = Json.obj(out)["choices"].asList().first().asMap()["message"].asMap()["tool_calls"].asList().first().asMap()["function"].asMap()
+        assertEquals("open_app", call.str("name"))
+        assertEquals("Settings {x}", Json.obj(call.str("arguments")).str("name"))
+    }
+
+    @Test fun unknownToolOrGarbageBecomesPlainText() {
+        val bad = Json.obj(OnDevicePrompt.toResponse("{\"tool\":\"rm_rf\",\"args\":{}}", setOf("open_app"), 1, 1))["choices"].asList().first().asMap()["message"].asMap()
+        assertTrue(bad["tool_calls"] == null)
+        val junk = Json.obj(OnDevicePrompt.toResponse("I do not know", setOf("open_app"), 1, 1))["choices"].asList().first().asMap()["message"].asMap()
+        assertEquals("I do not know", junk.str("content"))
+    }
+}

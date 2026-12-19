@@ -42,7 +42,7 @@ class PhoneUseApp : Application() {
             NotificationChannel(CHANNEL_ATTENTION, "Approvals and results", NotificationManager.IMPORTANCE_HIGH)
         ))
         settings = Settings(this)
-        tasks = TaskController(this, settings)
+        tasks = TaskController(this, settings) { _local.value }
         UpdateWorker.schedule(this, settings.ui.value.checkUpdates)
         // Start from the last list that worked, so the app is complete even offline.
         runCatching { File(filesDir, "free-list.json").takeIf { it.isFile }?.readText()?.let(::apply) }

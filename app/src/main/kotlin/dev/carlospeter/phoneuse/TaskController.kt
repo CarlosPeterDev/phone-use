@@ -25,7 +25,7 @@ sealed class Waiting {
 }
 
 /** Owns the one running task. It lives as long as the process; [AgentService] keeps the process alive. */
-class TaskController(private val context: Context, private val settings: Settings) : UserLink {
+class TaskController(private val context: Context, private val settings: Settings, private val localCatalog: () -> List<dev.carlospeter.phoneuse.core.LocalModel> = { emptyList() }) : UserLink {
     val store = TaskStore(File(context.filesDir, "tasks"))
     val saf = SafStorage(context)
     val media = MediaStorage(context)
@@ -81,8 +81,22 @@ class TaskController(private val context: Context, private val settings: Setting
     /** Models and keys that just failed, shared by every task so a rate limit is remembered. */
     private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    private val onDevice by lazy { OnDeviceTransport(context) { localCatalog().filter { LocalModelStore.downloaded(context, it) } } }
+
     fun client(provider: ProviderConfig, keyIndex: Int = 0) =
-        LlmClient(provider, if (provider.keyless) provider.anonKey else settings.secrets.getKey(provider.id, keyIndex), UrlTransport(allowHttp))
+        if (provider.id == LOCAL_ID) LlmClient(provider, "", onDevice)
+        else LlmClient(provider, if (provider.keyless) provider.anonKey else settings.secrets.getKey(provider.id, keyIndex), UrlTransport(allowHttp))
+
+    /** The saved model choices plus, last, every model downloaded to this phone. Private by nature, so it is never excluded. */
+    private fun modelPrefs(): ModelPrefs {
+        val prefs = settings.models.value
+        val ready = localCatalog().filter { LocalModelStore.downloaded(context, it) }
+        if (ready.isEmpty()) return prefs
+        val provider = ProviderConfig(LOCAL_ID, ProviderKind.COMPATIBLE, "On this phone", "http://localhost/local", true,
+            ready.map { ModelConfig(it.id, tools = true, vision = false, tier = Tier.FAST) }, keyless = true, keys = 0, logsPrompts = false, source = "local")
+        return prefs.copy(providers = prefs.providers + provider,
+            flow = if (prefs.flow.isEmpty()) prefs.flow else prefs.flow + ready.map { FlowNode(LOCAL_ID, it.id) })
+    }
 
     private fun publish(task: Task) {
         if (task.id == _running.value || task.status == Status.PAUSED) {
@@ -119,7 +133,7 @@ class TaskController(private val context: Context, private val settings: Setting
         _running.value = task.id
         val agent = Agent(
             store, { p, i -> client(p, i) }, if (task.mode == Mode.REAL) real else virtual, files, system, this,
-            { settings.models.value }, { settings.permissions.value }, context.packageName,
+            ::modelPrefs, { settings.permissions.value }, context.packageName,
             pauseRequested = { pause }, onUpdate = ::publish, cooling = cooling,
             web = UrlTransport(emptySet()), phoneInfo = ::phoneInfo
         )
@@ -208,3 +222,5 @@ class TaskController(private val context: Context, private val settings: Setting
 
     fun reply(text: String) { (_waiting.value as? Waiting.Question)?.answer?.complete(text) }
 }
+
+const val LOCAL_ID = "on-this-phone"

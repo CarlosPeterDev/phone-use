@@ -102,7 +102,12 @@ class PhoneUseApp : Application() {
                 c.connectTimeout = 10_000; c.readTimeout = 15_000; c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", "PhoneUse/${BuildConfig.VERSION_NAME}")
                 if (c.responseCode != 200) throw java.io.IOException("GitHub answered ${c.responseCode}")
-                val bytes = c.inputStream.use { it.readNBytes(300_001) }
+                val out = java.io.ByteArrayOutputStream()
+                c.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (out.size() <= 300_000) { val n = input.read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
+                }
+                val bytes = out.toByteArray()
                 if (bytes.size > 300_000) throw java.io.IOException("The list is larger than 300 KB")
                 return String(bytes)
             } finally { c.disconnect() }

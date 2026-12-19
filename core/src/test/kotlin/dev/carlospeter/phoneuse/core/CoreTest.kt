@@ -12,21 +12,21 @@ import kotlin.test.assertTrue
 
 private const val OWN = "dev.carlospeter.phoneuse"
 
-private fun tempDir(): File = Files.createTempDirectory("pu").toFile()
+internal fun tempDir(): File = Files.createTempDirectory("pu").toFile()
 
 private fun provider(id: String, kind: ProviderKind = ProviderKind.OPENAI, vararg models: ModelConfig) =
     ProviderConfig(id, kind, id, "https://$id.example/v1", true, models.toList().ifEmpty { listOf(ModelConfig("$id-model")) })
 
-private fun openAiCall(name: String, args: Map<String, Any?>) = HttpResult(200, Json.write(mapOf(
+internal fun openAiCall(name: String, args: Map<String, Any?>) = HttpResult(200, Json.write(mapOf(
     "choices" to listOf(mapOf("message" to mapOf("role" to "assistant", "content" to "", "tool_calls" to listOf(
         mapOf("id" to "c1", "type" to "function", "function" to mapOf("name" to name, "arguments" to Json.write(args)))
     )))),
     "usage" to mapOf("prompt_tokens" to 10, "completion_tokens" to 5)
 )))
 
-private fun finish(success: Boolean = true) = openAiCall("finish", mapOf("success" to success, "report" to "report"))
+internal fun finish(success: Boolean = true) = openAiCall("finish", mapOf("success" to success, "report" to "report"))
 
-private class Script(vararg replies: Any) : Transport {
+internal class Script(vararg replies: Any) : Transport {
     val queue = ArrayDeque(replies.toList())
     val sent = mutableListOf<String>()
     val urls = mutableListOf<String>()
@@ -96,7 +96,7 @@ private class Run(
     var pause = false
     var prefs = ModelPrefs(providers)
     val agent = Agent(
-        store, { LlmClient(it, "sk-test-key", script) }, device, fixture.manager, system, user, { prefs }, { permissions }, OWN,
+        store, { p, _ -> LlmClient(p, "sk-test-key", script) }, device, fixture.manager, system, user, { prefs }, { permissions }, OWN,
         pauseRequested = { pause }, settleMs = 0
     )
 
@@ -281,7 +281,7 @@ class CoreTest {
         assertEquals("Delete", recovered.inFlight)
         val script = Script(finish(false))
         val fixture = Fixture().also { it.write("a", "x") }
-        val agent = Agent(store, { LlmClient(it, "k", script) }, FakeDevice(), fixture.manager, FakeSystem(), FakeUser(), { ModelPrefs(listOf(provider("a"))) }, { PermissionSettings() }, OWN, settleMs = 0)
+        val agent = Agent(store, { p, _ -> LlmClient(p, "k", script) }, FakeDevice(), fixture.manager, FakeSystem(), FakeUser(), { ModelPrefs(listOf(provider("a"))) }, { PermissionSettings() }, OWN, settleMs = 0)
         runBlocking { agent.run(recovered) }
         assertTrue(fixture.has("a"))
         assertTrue(script.sent[0].contains("Interrupted before a result"))

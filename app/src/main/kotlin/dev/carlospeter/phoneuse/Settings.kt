@@ -39,6 +39,12 @@ class Secrets(context: Context) {
         String(cipher.doFinal(sealed, 12, sealed.size - 12))
     }.getOrDefault("")
 
+    /** Key number [index] of a provider: the first is stored under the provider id itself. */
+    private fun slot(id: String, index: Int) = if (index == 0) id else "$id#$index"
+    fun getKey(id: String, index: Int) = get(slot(id, index))
+    fun putKey(id: String, index: Int, value: String) = put(slot(id, index), value)
+    fun removeKeys(id: String) = prefs.all.keys.filter { it == id || it.startsWith("$id#") }.forEach { remove(it) }
+
     fun has(id: String) = prefs.contains(id)
     fun remove(id: String) = prefs.edit().remove(id).apply()
     fun clear() = prefs.edit().clear().apply()
@@ -57,7 +63,11 @@ data class UiPrefs(
     /** Advanced file management: Android's All files access. Off until turned on. */
     val advancedFiles: Boolean = false,
     /** Fixed storage commands over Wireless debugging. Off until turned on. */
-    val adbFiles: Boolean = false
+    val adbFiles: Boolean = false,
+    /** Address of the online list of free models (a raw GitHub gist). Empty means only the built-in list. */
+    val freeListUrl: String = "",
+    /** Highest release the user already saw announced, so the banner appears once per version. */
+    val seenSetup: Boolean = false
 )
 
 /** The user's choices, kept in one private file. Only the app's own screens write it. */
@@ -81,9 +91,28 @@ class Settings(context: Context) {
     fun permissions(change: (PermissionSettings) -> PermissionSettings) { _permissions.value = change(_permissions.value); save() }
     fun ui(change: (UiPrefs) -> UiPrefs) { _ui.value = change(_ui.value); save() }
 
+    fun addKey(providerId: String, key: String) {
+        val p = _models.value.providers.firstOrNull { it.id == providerId } ?: return
+        val index = if (secrets.has(providerId)) p.keys.coerceAtLeast(1) else 0
+        secrets.putKey(providerId, index, key.trim())
+        models { m -> m.copy(providers = m.providers.map { if (it.id == providerId) it.copy(keys = index + 1, keyless = false) else it }) }
+    }
+
+    /** Removes key [index] and closes the gap, so the numbers stay 0 until keys-1. */
+    fun removeKey(providerId: String, index: Int) {
+        val p = _models.value.providers.firstOrNull { it.id == providerId } ?: return
+        val all = (0 until p.keys).map { secrets.getKey(providerId, it) }.filterIndexed { i, _ -> i != index }
+        secrets.removeKeys(providerId)
+        all.forEachIndexed { i, k -> secrets.putKey(providerId, i, k) }
+        models { m -> m.copy(
+            providers = m.providers.map { if (it.id == providerId) it.copy(keys = all.size) else it },
+            flow = m.flow.filter { !(it.providerId == providerId && it.key == index) }.map { if (it.providerId == providerId && it.key > index) it.copy(key = it.key - 1) else it }
+        ) }
+    }
+
     fun removeProvider(id: String) {
-        secrets.remove(id)
-        models { m -> m.copy(providers = m.providers.filter { it.id != id }, pinned = m.pinned?.takeIf { it.providerId != id }) }
+        secrets.removeKeys(id)
+        models { m -> m.copy(providers = m.providers.filter { it.id != id }, pinned = m.pinned?.takeIf { it.providerId != id }, flow = m.flow.filter { it.providerId != id }) }
     }
 
     fun clearCredentials() {
@@ -99,11 +128,12 @@ class Settings(context: Context) {
             "models" to mapOf(
                 "providers" to m.providers.map { it.toMap() },
                 "pinned" to m.pinned?.let { mapOf("provider" to it.providerId, "model" to it.modelId) },
-                "fallback" to m.fallback, "maxSteps" to m.maxSteps, "maxTokens" to m.maxTokensPerTask, "maxCost" to m.maxCostPerTask
+                "fallback" to m.fallback, "maxSteps" to m.maxSteps, "maxTokens" to m.maxTokensPerTask, "maxCost" to m.maxCostPerTask,
+                "flow" to m.flow.map { it.toMap() }, "useFree" to m.useFree, "free" to m.free.map { it.toMap() }
             ),
             "permissions" to _permissions.value.toMap(),
             "ui" to mapOf("onboarded" to u.onboarded, "checkUpdates" to u.checkUpdates, "theme" to u.theme, "mode" to u.mode.name,
-                "files" to u.files, "advancedFiles" to u.advancedFiles, "adbFiles" to u.adbFiles)
+                "files" to u.files, "advancedFiles" to u.advancedFiles, "adbFiles" to u.adbFiles, "freeListUrl" to u.freeListUrl, "seenSetup" to u.seenSetup)
         ))
         val temp = File(file.path + ".tmp")
         temp.writeText(text)
@@ -120,7 +150,10 @@ class Settings(context: Context) {
             m["fallback"] as? Boolean ?: d.fallback,
             (m["maxSteps"] as? Number)?.toInt() ?: d.maxSteps,
             (m["maxTokens"] as? Number)?.toLong() ?: d.maxTokensPerTask,
-            (m["maxCost"] as? Number)?.toDouble() ?: d.maxCostPerTask
+            (m["maxCost"] as? Number)?.toDouble() ?: d.maxCostPerTask,
+            (m["flow"] as? List<Map<String, Any?>>).orEmpty().map { FlowNode.from(it) },
+            m["useFree"] as? Boolean ?: false,
+            (m["free"] as? List<Map<String, Any?>>).orEmpty().map { ProviderConfig.from(it) }.ifEmpty { FreeModels.builtIn }
         )
     }
 
@@ -129,6 +162,7 @@ class Settings(context: Context) {
         m["checkUpdates"] as? Boolean ?: true,
         m["theme"] as? String ?: "system",
         Mode.entries.firstOrNull { it.name == m["mode"] } ?: Mode.REAL,
-        m["files"] == true, m["advancedFiles"] == true, m["adbFiles"] == true
+        m["files"] == true, m["advancedFiles"] == true, m["adbFiles"] == true,
+        m["freeListUrl"] as? String ?: "", m["seenSetup"] == true
     )
 }

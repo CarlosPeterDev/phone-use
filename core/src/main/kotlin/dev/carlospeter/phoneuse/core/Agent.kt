@@ -15,7 +15,7 @@ interface UserLink {
     suspend fun ask(taskId: String, question: String): String
 }
 
-fun interface ClientFactory { fun create(provider: ProviderConfig): LlmClient }
+fun interface ClientFactory { fun create(provider: ProviderConfig, keyIndex: Int): LlmClient }
 
 /**
  * Runs one task: ask a model what to do next, check the permission, do it, show the model what happened.
@@ -35,7 +35,12 @@ class Agent(
     private val pauseRequested: () -> Boolean = { false },
     private val onUpdate: (Task) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
-    private val settleMs: Long = 900
+    private val settleMs: Long = 900,
+    /** Slots (a model with one key) that just failed, with the time they may be tried again. Pass one shared object so tasks learn from each other. */
+    private val cooling: java.util.concurrent.ConcurrentHashMap<String, Long> = java.util.concurrent.ConcurrentHashMap(),
+    /** Used only by fetch_url. Null turns that tool off. */
+    private val web: Transport? = null,
+    private val phoneInfo: (() -> String)? = null
 ) {
     private lateinit var task: Task
     private var screen: Screen? = null
@@ -162,43 +167,71 @@ class Agent(
         }
     }
 
+
+    private fun cool(c: Candidate, e: ProviderException) {
+        val seconds = when {
+            e.status == 429 -> if (c.provider.perModelRpm in 1..60) 60L else 45L
+            e.status == 401 || e.status == 403 -> 600L
+            else -> 20L
+        }
+        cooling[c.slot] = clock() + seconds * 1000
+    }
+
     private suspend fun think(limits: ModelPrefs): Reply {
         val needsVision = task.history.any { (it is Message.Results && it.images.isNotEmpty()) || (it is Message.User && it.images.isNotEmpty()) }
-        val need = Need(needsVision, tools = true, tier = ModelSelector.tierFor(task.request))
+        // Models that need no key (and may keep what they see) are never used once private material is in the conversation.
+        val privateSeen = needsVision || task.history.any { it is Message.Results && it.results.any { r -> r.name == "read_file" } }
+        val need = Need(needsVision, tools = true, tier = ModelSelector.tierFor(task.request), anonymousOk = !privateSeen && !task.localOnly)
         // Once file contents were read for a model on this phone, they are not handed to one elsewhere.
-        val candidates = ModelSelector.candidates(limits, need).filter { !task.localOnly || it.provider.onDevice }
-        if (candidates.isEmpty()) {
+        val all = ModelSelector.candidates(limits, need).filter { !task.localOnly || it.provider.onDevice }
+        if (all.isEmpty()) {
             if (task.localOnly) throw ProviderException("The model on this phone did not answer. File contents were read for it, so no online model is used.")
             throw ProviderException(
-                if (limits.providers.none { it.enabled && it.models.isNotEmpty() }) "Add an AI provider and at least one model first."
+                if (limits.providers.none { it.enabled && it.models.isNotEmpty() } && !(limits.useFree && limits.free.any { it.models.isNotEmpty() })) "Add an AI provider and at least one model first, or turn on the free models."
+                else if (privateSeen && limits.useFree) "Free models without a key are not used once files or screenshots are involved. Add a provider with a key."
                 else "No enabled model supports " + (if (needsVision) "both tool calls and images." else "tool calls.")
             )
         }
         var last: ProviderException? = null
-        for (candidate in candidates) {
-            if (candidate.label != task.model) {
-                task = task.copy(model = candidate.label)
-                step(StepKind.INFO, "Using ${candidate.label}")
+        // A rate limit is a reason to wait for another slot, not to give up: free models allow only a few requests a minute.
+        for (attempt in 0 until 4) {
+            val now = clock()
+            val ready = all.filter { (cooling[it.slot] ?: 0) <= now }
+            if (ready.isEmpty()) {
+                val wait = (all.minOf { cooling[it.slot] ?: 0 } - now).coerceIn(500, 20_000)
+                step(StepKind.INFO, "Every model is busy or rate limited. Waiting ${wait / 1000 + 1} s.")
                 save()
+                delay(wait)
+                continue
             }
-            try {
-                val history = TokenSaver.compact(onlyLatestImage(task.history))
-                // Asked for on its own scope, so Stop returns at once instead of waiting for the network.
-                val reply = CoroutineScope(Dispatchers.IO).async {
-                    runCatching { clients.create(candidate.provider).chat(candidate.model.id, systemPrompt(candidate.model.vision) + notesBlock(), history, Tools.all) }
-                }.await().getOrThrow()
-                onDevice = candidate.provider.onDevice
-                task = task.copy(
-                    tokens = task.tokens + reply.inputTokens + reply.outputTokens,
-                    cost = task.cost + (ModelSelector.cost(candidate.model, reply.inputTokens, reply.outputTokens) ?: 0.0)
-                )
-                return reply
-            } catch (e: ProviderException) {
-                last = e
-                step(StepKind.ERROR, e.message ?: "Provider failed", false)
-                save()
-                if (!e.retryOther) break
+            for (candidate in ready) {
+                if (candidate.label != task.model) {
+                    task = task.copy(model = candidate.label)
+                    step(StepKind.INFO, "Using ${candidate.label}")
+                    save()
+                }
+                try {
+                    val history = TokenSaver.compact(onlyLatestImage(task.history))
+                    // Asked for on its own scope, so Stop returns at once instead of waiting for the network.
+                    val reply = CoroutineScope(Dispatchers.IO).async {
+                        runCatching { clients.create(candidate.provider, candidate.keyIndex).chat(candidate.model.id, systemPrompt(candidate.model.vision) + notesBlock(), history, Tools.all) }
+                    }.await().getOrThrow()
+                    onDevice = candidate.provider.onDevice
+                    task = task.copy(
+                        tokens = task.tokens + reply.inputTokens + reply.outputTokens,
+                        cost = task.cost + (ModelSelector.cost(candidate.model, reply.inputTokens, reply.outputTokens) ?: 0.0)
+                    )
+                    return reply
+                } catch (e: ProviderException) {
+                    last = e
+                    cool(candidate, e)
+                    step(StepKind.ERROR, e.message ?: "Provider failed", false)
+                    save()
+                    if (!e.retryOther) throw e
+                }
             }
+            // Everything ready failed. Only another round, after waiting, can help when the cause was a rate limit.
+            if (last?.status != 429) break
         }
         throw last ?: ProviderException("No model answered.")
     }
@@ -308,6 +341,22 @@ class Agent(
                 require(Regex("^(https://|mailto:|tel:|geo:)\\S+$").matches(url)) { "Only https, mailto, tel and geo addresses are allowed." }
                 Planned(setOf(ActionKind.OPEN_APP), "Open ${url.take(80)}", url, null) { device.openLink(url); observe() }
             }
+            "get_time" -> Planned(setOf(ActionKind.VIEW_APPS), "Check the time", "", null) {
+                java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(clock()), java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)", java.util.Locale.ENGLISH))
+            }
+            "phone_info" -> Planned(setOf(ActionKind.VIEW_APPS), "Check the phone's state", "", null) { phoneInfo?.invoke() ?: "Not available here." }
+            "fetch_url" -> {
+                val url = text("url")
+                val transport = web ?: throw DeviceException("Fetching web pages is not available.")
+                WebPages.check(url)?.let { throw IllegalArgumentException(it) }
+                Planned(setOf(ActionKind.WEB), "Download a web page", url, null) {
+                    val r = try { transport.send(url, mapOf("User-Agent" to "PhoneUse", "Accept" to "text/html,text/plain,application/json"), null) }
+                        catch (e: ProviderException) { throw DeviceException(e.message ?: "The page could not be fetched.") }
+                    if (r.status !in 200..299) throw DeviceException("The site answered ${r.status}.")
+                    untrusted(WebPages.text(r.body))
+                }
+            }
             "wait" -> Planned(emptySet<ActionKind>() + ActionKind.VIEW_APPS, "Wait", "", null) {
                 delay((args["seconds"] as Int).coerceIn(1, 30) * 1000L); "Waited."
             }
@@ -328,6 +377,41 @@ class Agent(
             return seen.elements.firstOrNull { it.id == id } ?: throw DeviceException("There is no element $id on the screen.")
         }
         return when (name) {
+            "find_on_screen" -> {
+                val wanted = args["text"] as String
+                Planned(setOf(ActionKind.READ_SCREEN), "Look for \"${wanted.take(60)}\"", "In $app", app) {
+                    val seen = device.screen(); screen = seen
+                    val hits = seen.elements.filter { !it.password && it.label.contains(wanted, true) }.take(8)
+                    if (hits.isEmpty()) "Nothing on the screen contains \"$wanted\" (${seen.elements.size} controls). Scroll, or use get_screen."
+                    else "In ${seen.app}:\n" + untrusted(hits.joinToString("\n") { describe(it) })
+                }
+            }
+            "wait_for_text" -> {
+                val wanted = args["text"] as String
+                val seconds = (args["seconds"] as Int).coerceIn(1, 30)
+                Planned(setOf(ActionKind.READ_SCREEN), "Wait for \"${wanted.take(60)}\"", "Up to $seconds seconds in $app", app) {
+                    var found: Element? = null
+                    var waited = 0
+                    while (found == null && waited <= seconds) {
+                        val seen = device.screen(); screen = seen
+                        found = seen.elements.firstOrNull { !it.password && it.label.contains(wanted, true) }
+                        if (found == null) { delay(1000); waited++ }
+                    }
+                    if (found != null) "Found after $waited s:\n" + untrusted(describe(found)) else "\"$wanted\" did not appear within $seconds s."
+                }
+            }
+            "tap_text" -> {
+                val wanted = (args["text"] as String).trim()
+                val seen = device.screen(); screen = seen
+                val usable = seen.elements.filter { !it.password && it.label.isNotBlank() }
+                val exact = usable.filter { it.label.equals(wanted, true) }
+                val matches = exact.ifEmpty { usable.filter { it.label.contains(wanted, true) } }.let { m -> m.filter { it.clickable }.ifEmpty { m } }
+                when {
+                    matches.isEmpty() -> throw DeviceException("Nothing on the screen says \"$wanted\". Use find_on_screen or get_screen.")
+                    matches.size > 1 -> throw DeviceException("Several controls match \"$wanted\"; tap one by element id:\n" + untrusted(matches.take(6).joinToString("\n") { describe(it) }))
+                    else -> planOnScreen("tap", mapOf("element" to matches.single().id))
+                }
+            }
             "get_screen" -> Planned(setOf(ActionKind.READ_SCREEN), "Read the screen", "Text in $app", app) { read() }
             "capture_screen" -> Planned(setOf(ActionKind.SCREENSHOT), "Take a screenshot", "A picture of $app goes to your AI provider", app) {
                 pendingImage = device.screenshot(); "Screenshot attached."
@@ -501,10 +585,7 @@ class Agent(
         val seen = device.screen()
         screen = seen
         val shown = TokenSaver.relevant(seen.elements)
-        val body = shown.joinToString("\n") { e ->
-            val flags = listOfNotNull("tap".takeIf { e.clickable }, "edit".takeIf { e.editable }, "scroll".takeIf { e.scrollable }).joinToString(",")
-            "${e.id} ${e.role} \"${if (e.password) "(password)" else e.label}\" @${e.x},${e.y}" + if (flags.isEmpty()) "" else " [$flags]"
-        }
+        val body = shown.joinToString("\n") { describe(it) }
         val note = if (seen.note.isBlank()) "" else "\n${seen.note}"
         val omitted = seen.elements.size - shown.size
         val same = body == lastDump && task.rounds - lastDumpRound <= 2
@@ -512,6 +593,11 @@ class Agent(
         lastDumpRound = task.rounds
         if (same) return "App in front: ${seen.app}$note\nThe screen is the same as the last time you read it."
         return "App in front: ${seen.app}$note\n" + untrusted(body.ifBlank { "(no readable controls; use capture_screen)" } + if (omitted > 0) "\n… $omitted more controls not shown; scroll or capture_screen" else "")
+    }
+
+    private fun describe(e: Element): String {
+        val flags = listOfNotNull("tap".takeIf { e.clickable }, "edit".takeIf { e.editable }, "scroll".takeIf { e.scrollable }).joinToString(",")
+        return "${e.id} ${e.role} \"${if (e.password) "(password)" else e.label}\" @${e.x},${e.y}" + if (flags.isEmpty()) "" else " [$flags]"
     }
 
     private fun untrusted(text: String) =

@@ -88,33 +88,79 @@ class ScreenService : AccessibilityService() {
         return find(root, 0)
     }
 
-    /** A small Pause and Stop bar shown over other apps while a task works on the screen. */
-    fun showControls(onPause: () -> Unit, onStop: () -> Unit) {
+    private var statusView: TextView? = null
+    private var pauseButton: TextView? = null
+    private var continueButton: TextView? = null
+    private var layout: WindowManager.LayoutParams? = null
+
+    /**
+     * A small floating bar over every app while a task works: what it is doing now, Pause (then Continue) and Stop.
+     * Drag the dot to move it; tap the dot to fold it to just the dot. It uses the accessibility overlay layer,
+     * so it needs no "display over other apps" permission.
+     */
+    fun showControls(onPause: () -> Unit, onContinue: () -> Unit, onStop: () -> Unit) {
         if (overlay != null) return
-        val bar = LinearLayout(this).apply {
-            background = GradientDrawable().apply { setColor(Color.argb(230, 20, 22, 40)); cornerRadius = 100f }
-            fun button(label: String, action: () -> Unit) = TextView(context).apply {
-                text = label
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                setPadding(44, 24, 44, 24)
-                setOnClickListener { action() }
-            }
-            addView(button("● PhoneUse") {})
-            addView(button("Pause", onPause))
-            addView(button("Stop", onStop))
+        val dp = resources.displayMetrics.density
+        fun pill(label: String, action: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 14f; setTextColor(Color.WHITE)
+            setPadding((14 * dp).toInt(), (9 * dp).toInt(), (14 * dp).toInt(), (9 * dp).toInt())
+            setOnClickListener { action() }
         }
+        val status = TextView(this).apply {
+            text = "Starting…"; textSize = 13f; setTextColor(Color.argb(230, 220, 222, 245)); maxLines = 2
+            setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), (10 * dp).toInt()); maxWidth = (270 * dp).toInt()
+        }
+        val pause = pill("Pause") { onPause() }
+        val cont = pill("Continue") { onContinue() }.apply { visibility = android.view.View.GONE }
+        val stop = pill("Stop") { onStop() }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 8 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (12 * dp).toInt(); y = (60 * dp).toInt() }
+        val buttons = LinearLayout(this).apply { addView(pause); addView(cont); addView(stop) }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(status); addView(buttons) }
+        var folded = false
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+        val dot = TextView(this).apply {
+            text = "● PhoneUse"; textSize = 14f; setTextColor(Color.WHITE)
+            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
+            setOnTouchListener { _, e ->
+                when (e.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; moved = false }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (Math.abs(e.rawX - downX) > 8 * dp || Math.abs(e.rawY - downY) > 8 * dp) moved = true
+                        if (moved) {
+                            params.x = startX + (e.rawX - downX).toInt(); params.y = startY + (e.rawY - downY).toInt()
+                            overlay?.let { runCatching { getSystemService(WindowManager::class.java).updateViewLayout(it, params) } }
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP -> if (!moved) {
+                        folded = !folded
+                        body.visibility = if (folded) android.view.View.GONE else android.view.View.VISIBLE
+                    }
+                }
+                true
+            }
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(Color.argb(235, 20, 22, 40)); cornerRadius = 28 * dp }
+            addView(dot); addView(body)
+        }
         getSystemService(WindowManager::class.java).addView(bar, params)
-        overlay = bar
+        overlay = bar; statusView = status; pauseButton = pause; continueButton = cont; layout = params
+    }
+
+    /** What the task is doing now; [paused] swaps Pause for Continue. */
+    fun setStatus(text: String, paused: Boolean) {
+        statusView?.text = text
+        pauseButton?.visibility = if (paused) android.view.View.GONE else android.view.View.VISIBLE
+        continueButton?.visibility = if (paused) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     fun hideControls() {
         overlay?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
-        overlay = null
+        overlay = null; statusView = null; pauseButton = null; continueButton = null; layout = null
     }
 
     /** Hidden while looking, so the bar is neither read nor captured. */

@@ -76,6 +76,12 @@ object Tools {
             Param("key", Type.STRING, "Which key", options = Key.entries.map { it.name.lowercase() })
         )),
         ToolSpec("wait", "Wait for the screen to settle.", listOf(int("seconds", "1 to 30"))),
+        ToolSpec("find_on_screen", "Find controls whose text contains a phrase, without reading the whole screen. Cheaper than get_screen.", listOf(text("text", "Part of the label"))),
+        ToolSpec("tap_text", "Tap the control with this visible text (exact text preferred). Fails and lists the choices if several match.", listOf(text("text", "The label to tap"))),
+        ToolSpec("wait_for_text", "Wait until some text appears on the screen, up to a number of seconds.", listOf(text("text", "Part of a label"), int("seconds", "1 to 30"))),
+        ToolSpec("get_time", "The current date, time and time zone of this phone."),
+        ToolSpec("phone_info", "Battery level, charging, network, free storage and Android version."),
+        ToolSpec("fetch_url", "Download a public https web page as plain text (first part only). The user is asked first.", listOf(text("url", "https address"))),
         ToolSpec("list_files", "List a folder. An empty path lists the storage you may use.", listOf(text("path", "Folder path", false))),
         ToolSpec("read_file", "Read a text file. Its contents are sent to you.", listOf(path)),
         ToolSpec("file_info", "Size, date, type and SHA-256 of one file, without sending its contents.", listOf(path)),

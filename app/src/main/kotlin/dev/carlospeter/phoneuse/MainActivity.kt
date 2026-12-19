@@ -19,6 +19,11 @@ class MainActivity : ComponentActivity() {
         setContent { PhoneUseUi(application as PhoneUseApp, requested) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as PhoneUseApp).opened()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         read(intent)

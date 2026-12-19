@@ -1,6 +1,8 @@
 package dev.carlospeter.phoneuse
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import dev.carlospeter.phoneuse.core.*
 import dev.carlospeter.phoneuse.device.RealScreen
@@ -76,10 +78,18 @@ class TaskController(private val context: Context, private val settings: Setting
         if (BuildConfig.DEBUG) allowHttp = setOf("10.0.2.2")
     }
 
-    fun client(provider: ProviderConfig, key: String = settings.secrets.get(provider.id)) =
-        LlmClient(provider, key, UrlTransport(allowHttp))
+    /** Models and keys that just failed, shared by every task so a rate limit is remembered. */
+    private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun client(provider: ProviderConfig, keyIndex: Int = 0) =
+        LlmClient(provider, if (provider.keyless) provider.anonKey else settings.secrets.getKey(provider.id, keyIndex), UrlTransport(allowHttp))
 
     private fun publish(task: Task) {
+        if (task.id == _running.value || task.status == Status.PAUSED) {
+            val line = task.steps.lastOrNull { it.kind != StepKind.ERROR }?.text ?: "Working…"
+            val paused = task.status == Status.PAUSED
+            Handler(Looper.getMainLooper()).post { ScreenService.current?.setStatus(if (paused) "Paused. Do what you need, then Continue." else line.take(120), paused) }
+        }
         val list = _tasks.value
         _tasks.value = if (list.any { it.id == task.id }) list.map { if (it.id == task.id) task else it } else listOf(task) + list
     }
@@ -108,13 +118,14 @@ class TaskController(private val context: Context, private val settings: Setting
         pause = false
         _running.value = task.id
         val agent = Agent(
-            store, { client(it) }, if (task.mode == Mode.REAL) real else virtual, files, system, this,
+            store, { p, i -> client(p, i) }, if (task.mode == Mode.REAL) real else virtual, files, system, this,
             { settings.models.value }, { settings.permissions.value }, context.packageName,
-            pauseRequested = { pause }, onUpdate = ::publish
+            pauseRequested = { pause }, onUpdate = ::publish, cooling = cooling,
+            web = UrlTransport(emptySet()), phoneInfo = ::phoneInfo
         )
         AgentService.start(context)
         job = scope.launch {
-            if (task.mode == Mode.REAL) withContext(Dispatchers.Main) { ScreenService.current?.showControls(::pause) { stop(task.id) } }
+            if (task.mode == Mode.REAL) withContext(Dispatchers.Main) { ScreenService.current?.showControls(::pause, { resume(task.id) }) { stop(task.id) } }
             try {
                 agent.run(task, earlier, images)
             } catch (e: CancellationException) {
@@ -127,14 +138,33 @@ class TaskController(private val context: Context, private val settings: Setting
             } finally {
                 _waiting.value = null
                 _running.value = null
-                withContext(NonCancellable + Dispatchers.Main) { ScreenService.current?.hideControls() }
+                // A paused task keeps its bar so the user can do something on the phone and press Continue.
+                val paused = store.load(task.id)?.status == Status.PAUSED && task.mode == Mode.REAL
+                withContext(NonCancellable + Dispatchers.Main) { if (!paused) ScreenService.current?.hideControls() }
             }
         }
+    }
+
+    private fun phoneInfo(): String {
+        val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) } ?: -1
+        val plugged = (battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val net = when {
+            caps == null -> "offline"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+            else -> "connected"
+        }
+        val free = android.os.StatFs(context.filesDir.path).availableBytes / (1 shl 20)
+        return "Battery ${if (level >= 0) "$level%" else "unknown"}${if (plugged) ", charging" else ""}; network: $net; free storage: $free MB; Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}); ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
     }
 
     fun pause() { pause = true }
 
     fun stop(id: String) {
+        Handler(Looper.getMainLooper()).post { if (_running.value != id) ScreenService.current?.hideControls() }
         val active = job?.takeIf { _running.value == id }
         scope.launch {
             active?.cancelAndJoin()

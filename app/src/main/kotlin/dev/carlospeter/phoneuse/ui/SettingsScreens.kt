@@ -44,7 +44,7 @@ internal fun Context.openScreen(intent: Intent) {
 
 /** Changes on every return to the app, so system switches are read again. */
 @Composable
-private fun resumes(): Int {
+internal fun resumes(): Int {
     var count by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { count++; onPauseOrDispose {} }
     return count

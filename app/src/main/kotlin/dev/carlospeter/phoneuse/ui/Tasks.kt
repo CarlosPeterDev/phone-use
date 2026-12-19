@@ -47,7 +47,8 @@ fun Chat(app: PhoneUseApp, open: (String) -> Unit, go: (Page) -> Unit) {
     LaunchedEffect(conversation.size, conversation.lastOrNull()?.steps?.size) {
         if (conversation.isNotEmpty()) list.animateScrollToItem(conversation.size - 1, Int.MAX_VALUE / 2)
     }
-    val ready = models.providers.any { it.enabled && it.models.isNotEmpty() }
+    val ready = models.providers.any { it.enabled && it.models.isNotEmpty() } || (models.useFree && models.free.any { it.enabled && it.models.isNotEmpty() })
+    val update by app.update.collectAsStateWithLifecycle()
 
     fun send() {
         val images = attachment?.let { listOfNotNull(readImage(context, it)) } ?: emptyList()
@@ -56,16 +57,24 @@ fun Chat(app: PhoneUseApp, open: (String) -> Unit, go: (Page) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            update?.let { found ->
+                item {
+                    Panel(onClick = { go(Page.ABOUT) }) {
+                        Text("PhoneUse ${found.version.major}.${found.version.minor}.${found.version.patch} is available", style = MaterialTheme.typography.titleMedium)
+                        Note("Tap to read what changed and install it. The download is checked against the official signing key first.")
+                    }
+                }
+            }
             if (!ready) item {
                 Panel(onClick = { go(Page.PROVIDERS) }) {
-                    Text("Add an AI provider", style = MaterialTheme.typography.titleMedium)
-                    Note("PhoneUse uses your own API key. Gemini and OpenRouter have free tiers.")
+                    Text("Choose an AI to use", style = MaterialTheme.typography.titleMedium)
+                    Note("Add your own API key, or turn on the free models that need no account. Tap here.")
                 }
             }
             if (ui.mode == Mode.REAL && screenOn == null) item {
-                Panel(onClick = { go(Page.DEVICE) }) {
-                    Text("Screen control is off", style = MaterialTheme.typography.titleMedium)
-                    Note("Turn it on so PhoneUse can operate apps. File tasks work without it.")
+                Panel(onClick = { go(Page.SETUP) }) {
+                    Text("Screen control is not allowed yet", style = MaterialTheme.typography.titleMedium)
+                    Note("Allow it so PhoneUse can operate apps. File tasks work without it. Tap to see every permission.")
                 }
             }
             if (conversation.isEmpty()) item {
@@ -127,6 +136,7 @@ private fun Exchange(app: PhoneUseApp, task: Task, active: Boolean, open: (Strin
             }
             if (task.model.isNotBlank()) Note(task.model)
         }
+        if (task.mode == Mode.VIRTUAL && (active || task.status == Status.PAUSED)) LiveScreen(app, task)
         if (active) Controls(app, task)
         else if (task.status == Status.PAUSED) Controls(app, task)
     }
@@ -178,7 +188,7 @@ private fun Controls(app: PhoneUseApp, task: Task) {
             OutlinedButton({ app.tasks.pause() }) { Text("Pause") }
             OutlinedButton({ app.tasks.stop(task.id) }) { Text("Stop") }
         } else if (task.status == Status.PAUSED) {
-            Button({ app.tasks.resume(task.id) }, enabled = running == null) { Text("Resume") }
+            Button({ app.tasks.resume(task.id) }, enabled = running == null) { Text("Continue") }
             OutlinedButton({ app.tasks.stop(task.id) }) { Text("Cancel task") }
         }
     }
@@ -227,7 +237,7 @@ fun TaskDetail(app: PhoneUseApp, id: String, back: () -> Unit, go: (Page) -> Uni
             Note("${task.rounds} model replies · ${task.tokens} tokens" + if (task.cost > 0) " · about $%.4f".format(task.cost) else "")
             Note("Last saved ${whenText(task.saved)}")
         }
-        if (task.mode == Mode.VIRTUAL) OutlinedButton({ go(Page.DISPLAY) }) { Text("Watch the virtual display") }
+        if (task.mode == Mode.VIRTUAL) LiveScreen(app, task)
         Controls(app, task)
         if (task.result.isNotBlank()) Panel { Text("Result", style = MaterialTheme.typography.titleMedium); Text(task.result) }
         if (task.error.isNotBlank()) Panel { Text("Problem", style = MaterialTheme.typography.titleMedium); Text(task.error, color = MaterialTheme.colorScheme.error) }

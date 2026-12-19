@@ -31,7 +31,7 @@ private fun remote(url: String = "https://x.example/v1") = ProviderConfig("p", P
 
 private fun runTask(fx: Fixture, profile: PermissionSettings, user: UserLink, vararg replies: HttpResult, system: FakeSystem = FakeSystem(), provider: ProviderConfig = remote(), transport: Replies = Replies(*replies)): Pair<Task, Replies> {
     val store = TaskStore(java.nio.file.Files.createTempDirectory("pu-t").toFile())
-    val agent = Agent(store, { LlmClient(it, "k", transport) }, FakeDevice(), fx.manager, system, user, { ModelPrefs(listOf(provider)) }, { profile }, "dev.carlospeter.phoneuse", settleMs = 0)
+    val agent = Agent(store, { p, _ -> LlmClient(p, "k", transport) }, FakeDevice(), fx.manager, system, user, { ModelPrefs(listOf(provider)) }, { profile }, "dev.carlospeter.phoneuse", settleMs = 0)
     return runBlocking { agent.run(store.save(Task.create("tidy", Mode.REAL, 1))) } to transport
 }
 
@@ -252,7 +252,7 @@ class FilesTest {
         // Only the local provider is ever contacted even though an online one exists.
         val store = TaskStore(java.nio.file.Files.createTempDirectory("pu-t").toFile())
         val t2 = Replies(call("read_file", mapOf("path" to "Docs/note.txt")), HttpResult(500, "{}"), done)
-        val agent = Agent(store, { LlmClient(it, "k", t2) }, FakeDevice(), fx.manager, FakeSystem(), FakeUser(),
+        val agent = Agent(store, { p, _ -> LlmClient(p, "k", t2) }, FakeDevice(), fx.manager, FakeSystem(), FakeUser(),
             { ModelPrefs(listOf(onDevice, online)) }, { PermissionSettings(Profile.AUTONOMOUS) }, "dev.carlospeter.phoneuse", settleMs = 0)
         runBlocking { agent.run(store.save(Task.create("x", Mode.REAL, 1))) }
         assertTrue(t2.urls.none { it.startsWith("https://x.example") }, t2.urls.toString())

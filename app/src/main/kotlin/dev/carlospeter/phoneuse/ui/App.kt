@@ -21,10 +21,14 @@ import dev.carlospeter.phoneuse.PhoneUseApp
 
 enum class Page(val title: String, val summary: String = "") {
     HOME("PhoneUse"),
+    SETUP("Setup and status", "Every permission, allowed or not, with a button to fix it"),
+    FREE("Free models"),
+    FLOW("Model flow"),
+    LOCAL("Models on this phone"),
     HISTORY("Tasks"),
     SETTINGS("Settings"),
     TASK("Task"),
-    PROVIDERS("Models and providers", "API keys, models, fallback and limits"),
+    PROVIDERS("Models and providers", "Providers, keys, free models, flow, limits"),
     PERMISSIONS("Permissions", "What the agent may do, and when it asks"),
     DEVICE("Device control", "Screen control"),
     FILES("Files and storage", "File access, search, duplicates, trash, ADB"),
@@ -55,7 +59,11 @@ fun PhoneUseUi(app: PhoneUseApp, requested: MutableState<Page?>) {
         fun back() { page = if (page in tabs) Page.HOME else if (from == page) Page.HOME else from }
 
         if (!ui.onboarded) {
-            Surface(Modifier.fillMaxSize()) { Onboarding { app.settings.ui { it.copy(onboarded = true) } } }
+            Surface(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalGo provides { }) {
+                    Onboarding(app) { next -> app.settings.ui { it.copy(onboarded = true) }; if (next != null) page = next }
+                }
+            }
             return@PhoneUseTheme
         }
         BackHandler(page != Page.HOME) { back() }
@@ -77,13 +85,17 @@ fun PhoneUseUi(app: PhoneUseApp, requested: MutableState<Page?>) {
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                Crossfade(page, label = "page") { shown ->
+                CompositionLocalProvider(LocalGo provides ::go) { Crossfade(page, label = "page") { shown ->
                     val open: (String) -> Unit = { taskId = it; go(Page.TASK) }
                     when (shown) {
                         Page.HOME -> Chat(app, open, ::go)
                         Page.HISTORY -> History(app, open)
                         Page.TASK -> TaskDetail(app, taskId, ::back, ::go)
                         Page.SETTINGS -> SettingsHub(::go)
+                        Page.SETUP -> SetupScreen(app)
+                        Page.FREE -> FreeModelsScreen(app)
+                        Page.FLOW -> FlowEditor(app)
+                        Page.LOCAL -> LocalModelsScreen(app)
                         Page.PROVIDERS -> Providers(app)
                         Page.PERMISSIONS -> Permissions(app)
                         Page.DEVICE -> DeviceControl(app)
@@ -93,7 +105,7 @@ fun PhoneUseUi(app: PhoneUseApp, requested: MutableState<Page?>) {
                         Page.ABOUT -> About(app)
                         Page.ADVANCED -> Advanced(app)
                     }
-                }
+                } }
             }
         }
     }

@@ -238,10 +238,28 @@ class CoreTest {
         assertTrue(task.error.startsWith("Gave up"))
     }
 
-    @Test fun stepLimitStopsTheTask() {
-        val run = Run(openAiCall("list_apps", emptyMap()))
+    @Test fun stepLimitPausesTheTaskInsteadOfFailingIt() {
+        val run = Run(openAiCall("list_apps", emptyMap()), finish())
         run.prefs = run.prefs.copy(maxSteps = 1)
-        assertEquals(Status.FAILED, run.start().status)
+        val paused = run.start()
+        assertEquals(Status.PAUSED, paused.status)
+        // Continuing gives a fresh budget and the task can finish.
+        val done = runBlocking { run.agent.run(run.store.load(paused.id)!!) }
+        assertEquals(Status.COMPLETED, done.status)
+    }
+
+    @Test fun zeroMeansNoLimit() {
+        val run = Run(openAiCall("list_apps", emptyMap()), openAiCall("list_apps", emptyMap()), openAiCall("list_apps", emptyMap()), finish())
+        run.prefs = run.prefs.copy(maxSteps = 0, maxTokensPerTask = 0)
+        assertEquals(Status.COMPLETED, run.start().status)
+    }
+
+    @Test fun savedNotesSurviveAndAreSentWithEveryRequest() {
+        val run = Run(openAiCall("save_note", mapOf("note" to "invoice is in Download/a.pdf")), finish())
+        val task = run.start()
+        assertEquals(Status.COMPLETED, task.status)
+        assertTrue(task.notes.contains("Download/a.pdf"))
+        assertTrue(Task.from(task.toMap()).notes.contains("Download/a.pdf"))
     }
 
     @Test fun aPausedTaskResumesFromItsCheckpoint() {
@@ -291,6 +309,15 @@ class CoreTest {
         assertNull(Updates.parse(release(), "o/r", "1.2.0"))
         assertNull(Updates.parse(release(pre = true), "o/r", "1.1.0"))
         assertNull(Updates.parse(release(url = "https://github.com/fork/r/releases/download/v1.2.0/a.apk"), "o/r", "1.1.0"))
+    }
+
+    @Test fun aDevelopmentBuildDoesNotHideTheOfficialRelease() {
+        fun rel(tag: String, name: String) = mapOf("tag_name" to tag, "assets" to listOf(mapOf("name" to name,
+            "browser_download_url" to "https://github.com/o/r/releases/download/$tag/$name")))
+        val list = Json.write(listOf(rel("build-9", "PhoneUse-build-9-dev.apk"), rel("v1.0.3", "PhoneUse-v1.0.3.apk"), rel("v1.0.2", "PhoneUse-v1.0.2.apk")))
+        assertEquals("v1.0.3", Updates.parseList(list, "o/r", "1.0.1")?.tag)
+        assertNull(Updates.parseList(list, "o/r", "1.0.3"))
+        assertNull(Updates.parseList("not json", "o/r", "1.0.0"))
     }
 
     @Test fun onlyAnApkWithTheSameSignerIsInstallable() {

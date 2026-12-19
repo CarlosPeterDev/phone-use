@@ -39,10 +39,19 @@ jobs:
 
       - name: Check the version
         id: version
+        env:
+          HAVE_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
         run: |
+          # Every build on main is a release. With the signing secrets present it gets the next version number
+          # by itself, so nobody has to remember to publish; without them it stays a development build.
+          if [ -z "$RELEASE" ] && [ "$HAVE_KEY" = true ] && [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            RELEASE="v1.0.$GITHUB_RUN_NUMBER"
+            echo "::notice::Automatic version $RELEASE"
+          fi
           if [ -n "$RELEASE" ]; then
             echo "$RELEASE" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "::error::Versions look like v1.2.3"; exit 1; }
             echo "VERSION_NAME=$RELEASE" >> "$GITHUB_ENV"
+            echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
           fi
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
 
@@ -152,13 +161,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist }
-      - name: Publish a development build (never marked latest)
+      - name: Publish a development build as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-$GITHUB_RUN_NUMBER" dist/*-dev.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "Development build $GITHUB_RUN_NUMBER" \
-            --notes "Debug-signed development build. It installs beside the official app and does not update from it. Passed the unit tests and the emulator check; not tested on a physical phone."
+            --latest --title "PhoneUse build $GITHUB_RUN_NUMBER (development)" \
+            --notes "Latest build of the main branch, signed with a debug key because the official signing secrets are not set on this repository. It installs beside the official app and does not update from it. Passed the unit tests and the emulator check; not tested on a physical phone. Add the four signing secrets (docs/SIGNING.md) and every build becomes a signed, versioned release instead."
 
   release:
     needs: [build, emulator]

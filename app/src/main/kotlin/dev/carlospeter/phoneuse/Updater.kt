@@ -34,11 +34,11 @@ object Updater {
 
     /** Null when this version is the newest. */
     suspend fun check(): Update? = withContext(Dispatchers.IO) {
-        val c = open(Updates.latestUrl(BuildConfig.UPDATE_REPO))
+        val c = open(Updates.listUrl(BuildConfig.UPDATE_REPO))
         try {
             when (c.responseCode) {
                 404 -> null
-                200 -> Updates.parse(c.inputStream.bufferedReader().readText(), BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+                200 -> Updates.parseList(c.inputStream.bufferedReader().readText(), BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME.removeSuffix("-dev"))
                 else -> throw IOException("GitHub answered ${c.responseCode}")
             }
         } finally {

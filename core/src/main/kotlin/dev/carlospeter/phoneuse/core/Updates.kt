@@ -36,6 +36,15 @@ data class Update(val version: Version, val tag: String, val notes: String, val 
 object Updates {
     fun latestUrl(repo: String) = "https://api.github.com/repos/$repo/releases/latest"
 
+    /** Recent releases, so a development build marked "latest" cannot hide an official one. */
+    fun listUrl(repo: String) = "https://api.github.com/repos/$repo/releases?per_page=30"
+
+    /** The newest official update among a list of releases, or null. */
+    fun parseList(json: String, repo: String, current: String): Update? =
+        runCatching { Json.parse(json).asList() }.getOrDefault(emptyList())
+            .mapNotNull { runCatching { parse(Json.write(it.asMap()), repo, current) }.getOrNull() }
+            .maxByOrNull { it.version }
+
     /**
      * The update in GitHub's "latest release" reply, or null when there is none for [current]. Only a
      * published, stable release of [repo] with an APK under that repository's own download address counts.

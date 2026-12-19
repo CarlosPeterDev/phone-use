@@ -113,6 +113,7 @@ object Tools {
             Param("action", Type.STRING, "What to do", options = AdbCommands.Change.entries.map { it.name.lowercase() }),
             text("path", "A /sdcard path"), text("to", "Destination for copy and move", false)
         )),
+        ToolSpec("save_note", "Keep a short fact for the rest of the task (a path, a name, a number, what is done so far). Older results are shortened, notes are not.", listOf(text("note", "One short line"))),
         ToolSpec("ask_user", "Ask the user a question and wait for the answer.", listOf(text("question", "The question"))),
         ToolSpec("finish", "End the task with a report.", listOf(
             Param("success", Type.BOOL, "True only if you saw on screen or in a tool result that the goal was reached"),

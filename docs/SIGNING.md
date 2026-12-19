@@ -7,3 +7,6 @@ The official key must stay the same for every release, or existing installs cann
 3. Publish: Actions → Build → Run workflow with `version` = `v1.0.0`, or push the tag `v1.0.0`.
 
 The workflow fails (and publishes nothing) if a release is requested without all four secrets, if the tag or release already exists, or if the APK or AAB certificate differs from `signing/official-cert-sha256.txt`. Without secrets, every push still produces a debug-signed development build (prerelease `build-N`, never "Latest").
+
+## Automatic releases
+Every push to `main` now publishes a release automatically (`v1.0.<run number>`, marked Latest) when all four signing secrets exist. The patch number must stay below 1000 (versionCode = major*1,000,000 + minor*1,000 + patch); bump the minor in the workflow before run 1000. Without the secrets, a debug-signed *development* build is published instead and is never offered as an official update.

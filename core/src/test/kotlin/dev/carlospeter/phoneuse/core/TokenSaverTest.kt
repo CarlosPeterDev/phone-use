@@ -163,3 +163,15 @@ class MoreToolsTest {
         assertTrue(user.asked.isNotEmpty())
     }
 }
+
+
+class FreeExampleTest {
+    @Test
+    fun exampleFileParses() {
+        val f = listOf("../docs/free-models.example.json", "../../docs/free-models.example.json", "docs/free-models.example.json")
+            .map { java.io.File(it) }.firstOrNull { it.exists() } ?: return
+        val r = FreeList.parse(f.readText())
+        assertEquals(1, r.providers.size)
+        assertTrue(r.skipped.isEmpty())
+    }
+}

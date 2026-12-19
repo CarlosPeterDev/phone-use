@@ -131,7 +131,7 @@ class ScreenService : AccessibilityService() {
                         if (Math.abs(e.rawX - downX) > 8 * dp || Math.abs(e.rawY - downY) > 8 * dp) moved = true
                         if (moved) {
                             params.x = startX + (e.rawX - downX).toInt(); params.y = startY + (e.rawY - downY).toInt()
-                            overlay?.let { runCatching { getSystemService(WindowManager::class.java).updateViewLayout(it, params) } }
+                            this@ScreenService.overlay?.let { runCatching { getSystemService(WindowManager::class.java).updateViewLayout(it, params) } }
                         }
                     }
                     android.view.MotionEvent.ACTION_UP -> if (!moved) {

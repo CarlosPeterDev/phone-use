@@ -2,6 +2,7 @@ package dev.carlospeter.phoneuse
 
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -31,7 +32,7 @@ class OnDeviceTransport(private val context: Context, private val models: () -> 
         val prepared = OnDevicePrompt.prepare(body)
         try {
             val e = engineFor(model, file)
-            val conversation = e.createConversation(ConversationConfig(systemMessage = com.google.ai.edge.litertlm.Message.of(prepared.system)))
+            val conversation = e.createConversation(ConversationConfig(systemInstruction = Contents.of(prepared.system)))
             val text = try { conversation.sendMessage(prepared.user).toString() } finally { conversation.close() }
             // Token counts are estimates (about four characters each); the phone has no bill, but limits still apply.
             val reply = OnDevicePrompt.toResponse(text, OnDevicePrompt.toolNames(body), (prepared.system.length + prepared.user.length) / 4L, text.length / 4L)

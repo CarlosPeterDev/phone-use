@@ -68,7 +68,7 @@ class PhoneUseApp : Application() {
     }
 
     fun refreshFreeList() {
-        val url = settings.ui.value.freeListUrl.trim()
+        val url = effectiveListUrl(settings.ui.value.freeListUrl)
         if (url.isBlank()) { _free.value = FreeListState(message = "Using the built-in list. Add the address of an online list to keep it fresh."); return }
         scope.launch {
             _free.value = _free.value.copy(busy = true)
@@ -86,6 +86,13 @@ class PhoneUseApp : Application() {
         const val CHANNEL_TASK = "task"
         const val CHANNEL_ATTENTION = "attention"
         private val hosts = setOf("gist.githubusercontent.com", "raw.githubusercontent.com")
+
+        /** The maintainer's online list, used when the person has not chosen another. */
+        const val DEFAULT_LIST_URL = "https://gist.githubusercontent.com/CarlosPeterDev/f25d4914cfb058af2225c476e9109e37/raw/free-models.json"
+        const val LIST_OFF = "-"
+
+        /** Blank means the default list, "-" means built-in only, anything else is the person's own address. */
+        fun effectiveListUrl(saved: String): String = when (saved.trim()) { "" -> DEFAULT_LIST_URL; LIST_OFF -> ""; else -> saved.trim() }
 
         /** Why a list address cannot be used, or null. Only GitHub's raw file hosts are accepted. */
         fun checkListUrl(url: String): String? {

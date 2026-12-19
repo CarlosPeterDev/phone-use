@@ -20,7 +20,7 @@ fun FreeModelsScreen(app: PhoneUseApp) {
     val prefs by app.settings.models.collectAsStateWithLifecycle()
     val ui by app.settings.ui.collectAsStateWithLifecycle()
     val state by app.freeList.collectAsStateWithLifecycle()
-    var url by rememberSaveable(ui.freeListUrl) { mutableStateOf(ui.freeListUrl) }
+    var url by rememberSaveable(ui.freeListUrl) { mutableStateOf(if (ui.freeListUrl == PhoneUseApp.LIST_OFF) "" else ui.freeListUrl) }
     val problem = PhoneUseApp.checkListUrl(url)
     Body {
         Panel {
@@ -29,12 +29,13 @@ fun FreeModelsScreen(app: PhoneUseApp) {
         }
         Panel {
             Text("Online list", style = MaterialTheme.typography.titleMedium)
-            Note("The list of free models can be updated without a new app version: PhoneUse reads a small JSON file from GitHub every time it opens, checks every field, and keeps the last good copy. Paste the Raw address of a gist.")
+            Note("The list of free models can be updated without a new app version: PhoneUse reads a small JSON file from GitHub every time it opens, checks every field, and keeps the last good copy. The built-in address below is used unless you enter your own. Leave it empty to use the default.")
             OutlinedTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("https://gist.githubusercontent.com/…/raw/…") }, singleLine = true,
                 isError = problem != null, supportingText = { if (problem != null) Text(problem) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ app.settings.ui { it.copy(freeListUrl = url) }; app.refreshFreeList() }, enabled = problem == null) { Text("Save and refresh") }
-                if (ui.freeListUrl.isNotBlank()) TextButton({ url = ""; app.settings.ui { it.copy(freeListUrl = "") }; app.refreshFreeList() }) { Text("Use built-in only") }
+                if (ui.freeListUrl.isNotBlank()) TextButton({ url = ""; app.settings.ui { it.copy(freeListUrl = "") }; app.refreshFreeList() }) { Text("Use default list") }
+                if (ui.freeListUrl != PhoneUseApp.LIST_OFF) TextButton({ url = ""; app.settings.ui { it.copy(freeListUrl = PhoneUseApp.LIST_OFF) }; app.refreshFreeList() }) { Text("Built-in only") }
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.message.isNotBlank()) Note(state.message)

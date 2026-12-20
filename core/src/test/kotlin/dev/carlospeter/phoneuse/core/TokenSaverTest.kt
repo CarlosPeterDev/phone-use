@@ -167,6 +167,19 @@ class MoreToolsTest {
 
 class FreeExampleTest {
     @Test
+    fun invisibleCharactersAroundTheListAreIgnored() {
+        val body = "{\"version\":1,\"providers\":[],\"local\":[]}"
+        for (wrapped in listOf("\uFEFF$body", "$body\u200B", "$body\u00A0\n", "\u200B$body\u0000"))
+            assertEquals(0, FreeList.parse(wrapped).providers.size)
+    }
+
+    @Test
+    fun trailingTextErrorSaysWhere() {
+        val e = runCatching { Json.parse("{\"a\":1}xyz") }.exceptionOrNull()
+        assertTrue(e?.message?.contains("character 7") == true)
+    }
+
+    @Test
     fun exampleFileParses() {
         val f = listOf("../docs/free-models.example.json", "../../docs/free-models.example.json", "docs/free-models.example.json")
             .map { java.io.File(it) }.firstOrNull { it.exists() } ?: return

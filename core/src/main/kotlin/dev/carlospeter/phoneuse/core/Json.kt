@@ -6,7 +6,7 @@ object Json {
         val p = Parser(text)
         val value = p.value(0)
         p.space()
-        require(p.i == text.length) { "Unexpected text after JSON" }
+        require(p.i == text.length) { "Unexpected text after JSON at character ${p.i}: \"${text.substring(p.i, minOf(text.length, p.i + 20)).map { if (it.code < 32 || it.code > 126) "\\u%04x".format(it.code) else it.toString() }.joinToString("")}\"" }
         return value
     }
 

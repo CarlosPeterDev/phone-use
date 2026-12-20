@@ -111,8 +111,11 @@ object FreeList {
 
     class Result(val providers: List<ProviderConfig>, val local: List<LocalModel>, val updated: String, val skipped: List<String>)
 
+    /** Copy-paste often leaves invisible characters (byte-order mark, zero-width or non-breaking spaces) around the text. */
+    fun clean(text: String): String = text.trim { it.isWhitespace() || it == '\u00A0' || Character.getType(it) == Character.FORMAT.toInt() || Character.isISOControl(it) }
+
     fun parse(json: String): Result {
-        val root = Json.obj(json)
+        val root = Json.obj(clean(json))
         val skipped = mutableListOf<String>()
         val providers = root["providers"].asList().map { it.asMap() }.take(MAX_PROVIDERS).mapNotNull { p ->
             val id = p.str("id").filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(40)

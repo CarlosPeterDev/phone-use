@@ -5,6 +5,9 @@ set -euo pipefail
 PKG=dev.carlospeter.phoneuse.dev
 ACTIVITY=$PKG/dev.carlospeter.phoneuse.MainActivity
 mkdir -p out/screenshots
+# A slow CI emulator can show a system "not responding" box over the launcher; hide such boxes so they cannot block the test.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell input keyevent KEYCODE_HOME || true
 trap 'adb logcat -d -v brief PhoneUse:V PhoneUseTest:V AndroidRuntime:E ActivityManager:W "*:S" | tail -400 > out/logcat.txt || true' EXIT
 
 shot() { sleep "${2:-3}"; adb exec-out screencap -p > "out/screenshots/$1.png"; }

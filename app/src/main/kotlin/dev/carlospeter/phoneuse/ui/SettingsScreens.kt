@@ -139,6 +139,7 @@ fun DisplayMode(app: PhoneUseApp) {
     val tick = resumes()
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
+    var testResult by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     val paired = remember(tick, refresh) { AdbLink.paired(context) }
     val developer = remember(tick) { AdbLink.developerOptions(context) }
@@ -163,7 +164,11 @@ fun DisplayMode(app: PhoneUseApp) {
                     if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else PairingService.start(context)
                 }) { Text("Start pairing") }
                 OutlinedButton({ context.openScreen(Intent(AndroidSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }) { Text("Developer options") }
-                if (paired) TextButton({ AdbLink.forget(context); refresh++ }) { Text("Delete the pairing key") }
+                if (paired) {
+                    OutlinedButton({ testResult = "Testing…"; AdbLink.test(context) { testResult = it; refresh++ } }) { Text("Test connection") }
+                    TextButton({ AdbLink.forget(context); refresh++ }) { Text("Delete the pairing key") }
+                }
+                if (testResult.isNotBlank()) Note(testResult)
                 AdbLink.problem?.let { Note(it.message) }
             }
             if (paired) Panel {

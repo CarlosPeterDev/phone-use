@@ -46,6 +46,10 @@ object AdbLink {
     private var service: IDisplayService? = null
     private val waiting = mutableListOf<(IDisplayService?) -> Unit>()
 
+    /** The exact step the last attempt stopped at, for the Test connection button. */
+    @Volatile var detail: String = ""
+        private set
+
     /** Why the last attempt failed. */
     var problem: LinkProblem? = null
         private set
@@ -117,15 +121,71 @@ object AdbLink {
         }
     }
 
+    /** The port Android reports in a system property, when this phone lets apps read it. */
+    private fun propertyPort(): Int? = runCatching {
+        val p = ProcessBuilder("/system/bin/getprop", "service.adb.tls.port").redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().use { it.readText() }.trim().toIntOrNull()?.takeIf { it in 1025..65535 }
+    }.getOrNull()
+
+    /** Every port worth trying, best first: what Android announces now, what it reports, what worked last time. */
+    private fun candidatePorts(context: Context): List<Int> {
+        val announced = runCatching { discover(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 8_000) }.getOrNull()
+        val property = propertyPort()
+        val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
+        detail = "mDNS: ${announced ?: "no answer"}, property: ${property ?: "unreadable"}, last good: ${saved ?: "none"}"
+        return listOfNotNull(announced, property, saved).distinct()
+    }
+
+    /** Connects to the first candidate that answers. Returns the connected identity and port, or a problem. */
+    private fun connectAny(context: Context): Pair<AdbIdentity, Int>? {
+        val ports = candidatePorts(context)
+        if (ports.isEmpty()) { problem = LinkProblem.NO_WIRELESS_DEBUGGING; return null }
+        var lastFailure = ""
+        for (port in ports) {
+            repeat(2) { attempt ->
+                val adb = AdbIdentity.load(context)
+                try {
+                    if (adb.connect(LOCAL, port)) { prefs(context).edit().putInt("port", port).apply(); detail += "; connected on $port"; return adb to port }
+                    lastFailure = "port $port refused the connection"
+                } catch (e: AdbPairingRequiredException) {
+                    throw e
+                } catch (e: AdbAuthenticationFailedException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastFailure = "port $port: ${e.javaClass.simpleName}"
+                }
+                runCatching { adb.disconnect() }
+                if (attempt == 0) Thread.sleep(800)
+            }
+        }
+        detail += "; $lastFailure"
+        return null
+    }
+
+    /** Checks the whole path (find the port, connect) without starting the helper. */
+    fun test(context: Context, done: (String) -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            val text = try {
+                if (!paired(app)) "Not paired yet."
+                else {
+                    val c = connectAny(app)
+                    if (c == null) "Could not connect. ${problem?.message ?: "Wireless debugging is on but refused the connection."} ($detail)"
+                    else { runCatching { c.first.disconnect() }; "Connected to Wireless debugging on port ${c.second}. ($detail)" }
+                }
+            } catch (e: AdbPairingRequiredException) {
+                prefs(app).edit().putBoolean("paired", false).apply(); "${LinkProblem.NOT_PAIRED.message} ($detail)"
+            } catch (e: AdbAuthenticationFailedException) {
+                prefs(app).edit().putBoolean("paired", false).apply(); "${LinkProblem.NOT_PAIRED.message} ($detail)"
+            } catch (e: Exception) { "Failed: ${e.javaClass.simpleName} ($detail)" }
+            main.post { done(text) }
+        }
+    }
+
     private fun startHelper(context: Context): LinkProblem? {
-        val announced = runCatching { discover(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 10_000) }.getOrNull()
-        // Android does not always answer a second search, so the last port that worked is tried then.
-        val port = announced ?: prefs(context).getInt("port", -1).takeIf { it > 0 } ?: return LinkProblem.NO_WIRELESS_DEBUGGING
         var identity: AdbIdentity? = null
         try {
-            val adb = AdbIdentity.load(context).also { identity = it }
-            if (!adb.connect(LOCAL, port)) return LinkProblem.HELPER_FAILED
-            prefs(context).edit().putInt("port", port).apply()
+            val (adb, _) = connectAny(context)?.also { identity = it.first } ?: return problem ?: LinkProblem.HELPER_FAILED
             val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             val expecting = Expected(token)
             expected = expecting
@@ -149,7 +209,7 @@ object AdbLink {
             return LinkProblem.NOT_PAIRED
         } catch (e: Exception) {
             Log.w(TAG, "could not start the helper: ${e.javaClass.simpleName}")
-            return if (announced == null) LinkProblem.NO_WIRELESS_DEBUGGING else LinkProblem.HELPER_FAILED
+            return LinkProblem.HELPER_FAILED
         } finally {
             expected = null
             runCatching { identity?.disconnect() }
@@ -166,12 +226,16 @@ object AdbLink {
         check(Looper.myLooper() != Looper.getMainLooper()) { "shell() blocks and must not run on the main thread" }
         val app = context.applicationContext
         if (!paired(app)) throw DeviceException("PhoneUse is not paired with Wireless debugging. Pair it under Display mode first.")
-        val announced = runCatching { discover(app, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 10_000) }.getOrNull()
-        val port = announced ?: prefs(app).getInt("port", -1).takeIf { it > 0 } ?: throw DeviceException(LinkProblem.NO_WIRELESS_DEBUGGING.message)
-        val identity = AdbIdentity.load(app)
+        val identity = try {
+            connectAny(app)?.first
+        } catch (e: AdbPairingRequiredException) {
+            prefs(app).edit().putBoolean("paired", false).apply()
+            throw DeviceException(LinkProblem.NOT_PAIRED.message)
+        } catch (e: AdbAuthenticationFailedException) {
+            prefs(app).edit().putBoolean("paired", false).apply()
+            throw DeviceException(LinkProblem.NOT_PAIRED.message)
+        } ?: throw DeviceException("Could not connect to Wireless debugging. ${problem?.message ?: ""} ($detail)".replace("  ", " "))
         try {
-            if (!identity.connect(LOCAL, port)) throw DeviceException("Could not connect to Wireless debugging.")
-            prefs(app).edit().putInt("port", port).apply()
             val stream = identity.openStream("shell:$command; echo \"[exit \$?]\"")
             val out = StringBuilder()
             val reader = Thread {

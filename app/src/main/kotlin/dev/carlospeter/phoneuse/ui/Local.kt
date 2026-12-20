@@ -19,7 +19,7 @@ fun LocalModelsScreen(app: PhoneUseApp) {
     val context = LocalContext.current
     val models by app.localModels.collectAsStateWithLifecycle()
     val device = remember { LocalModelStore.scan(context) }
-    val advice = remember(models) { LocalModels.recommend(device, models) }
+    val advice = remember(models) { LocalModels.recommend(device, models, needVision = false) }
     Body {
         Panel {
             Text("This phone", style = MaterialTheme.typography.titleMedium)

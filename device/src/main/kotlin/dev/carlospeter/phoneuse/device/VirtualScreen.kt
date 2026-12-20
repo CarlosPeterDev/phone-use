@@ -54,7 +54,10 @@ class VirtualScreen(private val context: Context) : DeviceBackend {
 
     private suspend fun helper(): IDisplayService = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { c -> AdbLink.connect(context) { c.resume(it) } }
-    } ?: throw DeviceException("Could not reach Wireless debugging. Check that it is turned on.")
+    } ?: throw DeviceException(
+        "Could not start the virtual display: ${AdbLink.problem?.message ?: "Wireless debugging did not answer."} " +
+            "Open Settings, Display mode, and press Test connection to see which step fails. ${AdbLink.detail}".trim()
+    )
 
     /** The display, created on first use and again if the helper was restarted. */
     private suspend fun display(): Pair<IDisplayService, Int> = lock.withLock {

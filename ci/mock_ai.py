@@ -22,7 +22,7 @@ def tools_scenario(messages, results):
         return call(name, {"note": "checked time and phone"} if name == "save_note" else {})
     time_ok = bool(re.search(r"20\d\d", results[0]))
     info_ok = bool(re.search(r"(?i)storage|battery", results[1]))
-    note_ok = "ote" in results[2]
+    note_ok = "Saved" in results[2]
     if len(results) == 3:
         # Plain http and a private address must be refused before any approval is even asked.
         return call("fetch_url", {"url": "http://127.0.0.1/secret"})

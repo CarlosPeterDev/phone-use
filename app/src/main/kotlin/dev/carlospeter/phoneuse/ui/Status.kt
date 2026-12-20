@@ -129,6 +129,51 @@ fun SetupScreen(app: PhoneUseApp) {
             Note("These are Android's own switches. Each row shows its current state and updates when you come back. Nothing here is turned on without you.")
         }
         rows.forEach { StatusRow(it) }
+        ConnectionPanel()
         PlayProtectNote()
+    }
+}
+
+
+/** Live state of everything Virtual display depends on, rechecked every few seconds while this is on screen. */
+@Composable
+fun ConnectionPanel() {
+    val context = LocalContext.current
+    val tick = resumes()
+    var refresh by remember { mutableIntStateOf(0) }
+    if (android.os.Build.VERSION.SDK_INT < AdbLink.MIN_SDK) return
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (AdbLink.paired(context)) AdbLink.probe(context)
+            repeat(6) { kotlinx.coroutines.delay(2_500); refresh++ }
+        }
+    }
+    val developer = remember(tick, refresh) { AdbLink.developerOptions(context) }
+    val switch = remember(tick, refresh) { AdbLink.wirelessSwitch(context) }
+    val paired = remember(tick, refresh) { AdbLink.paired(context) }
+    val helper = remember(tick, refresh) { AdbLink.connected() }
+    val reach = remember(tick, refresh) { AdbLink.reach }
+    val reachText = remember(tick, refresh) { AdbLink.reachText }
+    Panel {
+        Text("Virtual display connection (live)", style = MaterialTheme.typography.titleMedium)
+        StateLine("Developer options", developer, if (developer) "On" else "Off. About phone, tap Build number 7 times.")
+        StateLine("Wireless debugging switch", switch, when (switch) { true -> "On"; false -> "Off. Turn it on in Developer options."; null -> "This phone does not say. Use the connection line below." })
+        StateLine("Paired with PhoneUse", paired, if (paired) "Yes" else "No. Press Start pairing.")
+        StateLine("Reachable right now", when (reach) { AdbLink.ReachState.YES -> true; AdbLink.ReachState.NO -> false; else -> null },
+            when (reach) { AdbLink.ReachState.CHECKING -> "Checking…"; AdbLink.ReachState.UNKNOWN -> "Not checked yet"; else -> reachText })
+        StateLine("Display helper running", helper, if (helper) "Yes" else "Not yet. It starts by itself when a Virtual display task begins.")
+        OutlinedButton({ AdbLink.probe(context); refresh++ }) { Text("Check again now") }
+    }
+}
+
+@Composable
+private fun StateLine(label: String, ok: Boolean?, text: String) {
+    val color = when (ok) { true -> MaterialTheme.colorScheme.secondary; false -> MaterialTheme.colorScheme.error; null -> MaterialTheme.colorScheme.outline }
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 6.dp).size(10.dp).background(color, CircleShape))
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

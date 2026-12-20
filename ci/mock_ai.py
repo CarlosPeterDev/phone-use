@@ -14,8 +14,28 @@ def call(name, args):
         "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
 
 
+def tools_scenario(messages, results):
+    """Checks the extra tools through the real agent: time, phone info, notes, and the guarded web fetch."""
+    steps = ["get_time", "phone_info", "save_note"]
+    if len(results) < 3:
+        name = steps[len(results)]
+        return call(name, {"note": "checked time and phone"} if name == "save_note" else {})
+    time_ok = bool(re.search(r"20\d\d", results[0]))
+    info_ok = bool(re.search(r"(?i)storage|battery", results[1]))
+    note_ok = "ote" in results[2]
+    if len(results) == 3:
+        # Plain http and a private address must be refused before any approval is even asked.
+        return call("fetch_url", {"url": "http://127.0.0.1/secret"})
+    refused = bool(re.search(r"(?i)https|not allowed|public|refus", results[3]))
+    ok = time_ok and info_ok and note_ok and refused
+    return call("finish", {"success": ok, "report": f"time={time_ok} info={info_ok} note={note_ok} refused={refused}"})
+
+
 def decide(messages):
     results = [m["content"] for m in messages if m["role"] == "tool"]
+    first_user = next((m["content"] for m in messages if m["role"] == "user" and isinstance(m["content"], str)), "")
+    if "TOOLS-CHECK" in first_user:
+        return tools_scenario(messages, results)
     if not results:
         return call("open_app", {"package": "com.android.settings"})
     last = results[-1]

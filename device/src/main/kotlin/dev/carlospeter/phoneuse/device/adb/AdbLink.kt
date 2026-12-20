@@ -50,6 +50,40 @@ object AdbLink {
     @Volatile var detail: String = ""
         private set
 
+    enum class ReachState { UNKNOWN, CHECKING, YES, NO }
+
+    /** Whether the last probe could reach Android's Wireless debugging, and what it found. */
+    @Volatile var reach: ReachState = ReachState.UNKNOWN
+        private set
+    @Volatile var reachText: String = ""
+        private set
+
+    /** The Wireless debugging switch in Developer options: true, false, or null when this phone does not say. */
+    fun wirelessSwitch(context: Context): Boolean? =
+        Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1).let { if (it < 0) null else it == 1 }
+
+    /** Looks for Wireless debugging and connects once, closing at once, to learn whether it can be reached. Safe to call often. */
+    fun probe(context: Context, done: () -> Unit = {}) {
+        if (reach == ReachState.CHECKING) return
+        val app = context.applicationContext
+        reach = ReachState.CHECKING
+        worker.execute {
+            try {
+                if (!paired(app)) { reachText = "Not paired yet."; reach = ReachState.NO }
+                else {
+                    val c = connectAny(app)
+                    if (c == null) { reachText = "Cannot reach it. ($detail)"; reach = ReachState.NO }
+                    else { runCatching { c.first.disconnect() }; reachText = "Reachable on port ${c.second}."; reach = ReachState.YES }
+                }
+            } catch (e: AdbPairingRequiredException) {
+                prefs(app).edit().putBoolean("paired", false).apply(); reachText = LinkProblem.NOT_PAIRED.message; reach = ReachState.NO
+            } catch (e: AdbAuthenticationFailedException) {
+                prefs(app).edit().putBoolean("paired", false).apply(); reachText = LinkProblem.NOT_PAIRED.message; reach = ReachState.NO
+            } catch (e: Exception) { reachText = "Failed: ${e.javaClass.simpleName}"; reach = ReachState.NO }
+            main.post { done() }
+        }
+    }
+
     /** Why the last attempt failed. */
     var problem: LinkProblem? = null
         private set

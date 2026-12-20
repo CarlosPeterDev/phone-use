@@ -63,7 +63,7 @@ adb shell dumpsys accessibility > out/accessibility-later.txt
 grep -E 'Bound services|Enabled services|Crashed services' out/accessibility-later.txt || true
 echo "app process: $(adb shell pidof $PKG || true)"
 adb logcat -d -s PhoneUse:V | tail -20
-for page in providers permissions device files display background about settings; do open "$page"; shot "$page"; done
+for page in providers permissions device files display background about settings setup free flow local; do open "$page"; shot "$page"; done
 
 open home; sleep 2
 # Android occasionally drops the service on the emulator; make sure it is on before the task.
@@ -93,5 +93,22 @@ echo "$line" > out/result.txt
 shot after-task 1
 open home; shot chat 4
 open history; shot history
+
+# Second task: the extra tools, driven through the real agent. fetch_url to a private http address must be refused.
+send "--es request 'TOOLS-CHECK run the extra tools'"
+for _ in $(seq 1 40); do
+  tl=$(status || true); echo "$tl"
+  case "$tl" in *FAILED*|*COMPLETED*|*PAUSED*) break ;; *waiting=true*) send "--ez approve false" ;; esac
+  sleep 1
+done
+echo "$tl" > out/tools-result.txt
+case "$tl" in *COMPLETED*) echo "Extra tools passed" ;; *) echo "Extra tools did not complete: $tl"; exit 1 ;; esac
+
+# The on-device engine's native library must load here (a missing model has to fail cleanly).
+send "--ez engineprobe true"; sleep 6
+probe=$(adb logcat -d -s PhoneUseTest:I | grep -o 'engineprobe=.*' | tail -1); echo "$probe"
+case "$probe" in *UnsatisfiedLinkError*|*NoClassDefFoundError*|"") echo "On-device engine library did not load: $probe"; exit 1 ;; esac
+open free; sleep 8; shot free-loaded
+open display; sleep 12; shot display-live
 if adb logcat -d | grep -A20 'FATAL EXCEPTION' | grep -q "$PKG"; then echo "The app crashed"; exit 1; fi
 case "$line" in *COMPLETED*) echo "End-to-end task passed" ;; *) echo "Task did not complete: $line"; exit 1 ;; esac

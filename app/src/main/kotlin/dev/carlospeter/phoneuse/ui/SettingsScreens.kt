@@ -154,6 +154,7 @@ fun DisplayMode(app: PhoneUseApp) {
         }
         if (Build.VERSION.SDK_INT < AdbLink.MIN_SDK) Panel { Note("Virtual display needs Android 12 or later.") }
         else {
+            ConnectionPanel()
             Panel {
                 Text("Wireless debugging: ${if (paired) "paired" else "not paired"}", style = MaterialTheme.typography.titleMedium)
                 Note("No root and no Shizuku. PhoneUse pairs with this phone's own Wireless debugging, on Wi-Fi, and uses it only to start its display helper. " +

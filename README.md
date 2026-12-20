@@ -73,7 +73,7 @@ Open **Settings → Models and providers**. Pick a ready-made provider from the 
 
 - **Model flow** is an n8n-style chain: start, then boxes (provider, model, which key), with an arrow "if it fails" to the next box. Reorder, disable, or add steps. A model that lacks a needed ability (tools, images) is skipped.
 - **Free models** (no key) are optional and off by default. They are public services shared by many people: **prompts sent to them may be logged by the operator, so PhoneUse never sends screenshots or file contents to them** and never uses them for tasks marked local-only. See [docs/FREE_MODELS.md](docs/FREE_MODELS.md) for the list, the privacy notes and the online list format.
-- **Models on this phone**: PhoneUse scans RAM, storage and chip, recommends a model that fits, and can download it (resumable, https only). *Running* downloaded models is not built yet; see Known limitations.
+- **Models on this phone**: PhoneUse scans RAM, storage and chip, recommends a model that fits, and can download it (resumable, https only). Downloaded models run on the phone with Google's LiteRT-LM (GPU first, CPU as fallback) and are used last in the flow; nothing leaves the phone. They are text-only and call tools through a JSON prompt, so expect weaker results than online models.
 - **Limits** per task: steps, tokens and spending. Each can be set to **No limit** or a custom number. Hitting a limit *pauses* the task; **Continue** gives a fresh budget and keeps the progress.
 - **Token saver**: old tool results are shortened, repeated unchanged screens are collapsed, huge results are capped, and the agent keeps a short note of progress (`save_note`) that is re-sent each time, so a long task survives a small context. State is saved after every tool call.
 
@@ -133,7 +133,7 @@ No analytics, no PhoneUse servers, HTTPS only (plain HTTP just for a server on t
 - Developed and CI-tested on an emulator only. **Not yet verified on a physical device**: the virtual display, Wireless debugging pairing, the in-app update install, SAF and MediaStore access, and All files access.
 - Real AI providers were exercised only through request-shape unit tests and a stand-in server.
 - **Free keyless services** (OVHcloud AI Endpoints, Kilo Gateway, AI Horde) could not be called from the build environment. Their model ids and limits come from public documentation and may be wrong or change; use *Refresh models* and *Send a test* on the Free models page, and fix the list through the online list. They are slow or rate limited by nature (OVH: about 2 requests a minute per model).
-- **Downloaded local models cannot run yet.** The scan, recommendation and download work; the inference engine (LiteRT-LM) is not integrated. Download links and sizes are unverified.
+- **On-device models are untested.** The engine is built in and its text adapter is unit tested, but no model was downloaded or run (the CI emulator has no model). Download links, sizes and licence gating are unverified, and screen images are not sent to them.
 - The floating bar, live virtual screen with take-over, and the new setup status rows were tested on an emulator only.
 - Sensitive-tap detection is a word-based heuristic; the notification shade may show content of apps you marked *Never*.
 - Cost limits are checked between model replies. Pause takes effect between actions.
@@ -142,7 +142,7 @@ No analytics, no PhoneUse servers, HTTPS only (plain HTTP just for a server on t
 
 ## Roadmap
 
-On-device inference engine for downloaded models, light-theme screenshots, physical-device test matrix, folder copy and restore of exported app data.
+Vision input for on-device models, light-theme screenshots, physical-device test matrix, folder copy and restore of exported app data.
 
 ## Contributing
 

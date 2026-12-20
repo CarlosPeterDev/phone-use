@@ -12,3 +12,5 @@ Please verify against each project's current licence before redistributing.
 | kotlinx.coroutines, Kotlin | Runtime | Apache-2.0 |
 
 The virtual display helper follows the architecture of Vision OS; no code was copied.
+
+- Google LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android` 0.12.0), Apache-2.0: runs downloaded models on the phone.

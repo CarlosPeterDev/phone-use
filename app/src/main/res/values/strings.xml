@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone Use</string>
+    <string name="screen_service_description">Lets an AI client you connected, and only while a session is running, read what is on the screen and tap, swipe and type for you. It can take a screenshot only if you allow screenshots for the session. Passwords are never read.</string>
+</resources>

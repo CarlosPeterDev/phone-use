@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.keystore
+!signing/debug.keystore
+*.jks
+app/src/main/jniLibs/
+out/
+dist/

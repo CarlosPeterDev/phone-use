@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only, and only adb's shell holds DUMP. Used by the emulator test. -->
+        <receiver android:name=".TestReceiver" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="dev.carlospeter.phoneuse.TEST" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,137 @@
+import dev.carlospeter.phoneuse.core.*
+import java.net.Socket
+import kotlin.system.exitProcess
+
+/** End-to-end checks of the server over a real socket: OAuth linking, MCP, limits and task completion. */
+private var checks = 0
+private fun check(ok: Boolean, what: String) {
+    if (!ok) { println("FAIL: $what"); exitProcess(1) }
+    checks++
+}
+
+private class Reply(val status: Int, val headers: Map<String, String>, val body: String) {
+    val json get() = Json.obj(body)
+}
+
+private fun send(port: Int, method: String, path: String, headers: Map<String, String> = emptyMap(), body: String = ""): Reply =
+    Socket("127.0.0.1", port).use { s ->
+        val bytes = body.toByteArray()
+        val head = "$method $path HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: ${bytes.size}\r\n" +
+            headers.entries.joinToString("") { "${it.key}: ${it.value}\r\n" } + "\r\n"
+        s.getOutputStream().write(head.toByteArray() + bytes)
+        val text = String(s.getInputStream().readBytes())
+        val top = text.substringBefore("\r\n\r\n").split("\r\n")
+        Reply(top[0].split(' ')[1].toInt(), top.drop(1).associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() },
+            text.substringAfter("\r\n\r\n"))
+    }
+
+private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+
+@Suppress("UNCHECKED_CAST")
+fun main() {
+    var saved: String? = null
+    val store = object : Store {
+        override fun load() = saved
+        override fun save(text: String) { saved = text }
+    }
+    val password = Secrets.hashPassword("correct horse", 1000)
+    val oauth = OAuth(store, { password })
+    val announced = mutableListOf<Task>()
+    val tracker = TaskTracker({ 1 }, { announced += it })
+    val tools = listOf(
+        Tool("echo", "Echo", listOf(Param("text", Type.STRING, "t", required = true))) { Output(it.string("text")) },
+        Tool("boom", "Fails") { throw ToolException("accessibility_off", "Turn it on") },
+        Tool("slow", "Slow", timeoutSeconds = 1) { Thread.sleep(5000); Output("no") },
+        Tool("hidden", "Unavailable", available = { false }) { Output("no") }
+    )
+    val static = "static-token"
+    val mcp = Mcp(tools, oauth, tracker, { Secrets.sha256(static) }, { "https://x.trycloudflare.com" }, "2.0.0")
+    val server = HttpServer(mcp::handle)
+    val port = server.start(listOf(0))
+    val redirect = "https://oauth-redirect.googleusercontent.com/r/x"
+
+    check(send(port, "GET", "/health").status == 200, "health")
+    val refused = send(port, "POST", "/mcp", body = "{}")
+    check(refused.status == 401 && refused.headers["www-authenticate"]!!.contains("https://x.trycloudflare.com/.well-known/oauth-protected-resource"), "401 challenge")
+    check(send(port, "GET", "/.well-known/oauth-protected-resource").json["resource"] == "https://x.trycloudflare.com/mcp", "resource metadata")
+    check(send(port, "GET", "/.well-known/oauth-authorization-server").body.contains("S256"), "server metadata")
+    check(send(port, "HEAD", "/authorize").status == 200, "HEAD authorize")
+    check(send(port, "POST", "/register", body = """{"redirect_uris":["http://evil.example/x"]}""").status == 400, "plain http redirect refused")
+
+    val reg = send(port, "POST", "/register", body = """{"client_name":"Google","token_endpoint_auth_method":"client_secret_post","redirect_uris":["$redirect"]}""")
+    check(reg.status == 201, "register")
+    val id = reg.json["client_id"] as String
+    val secret = reg.json["client_secret"] as String
+    val verifier = Secrets.token(48)
+    val consent = send(port, "GET", "/authorize?response_type=code&client_id=$id&redirect_uri=${enc(redirect)}&code_challenge=${Secrets.challenge(verifier)}&code_challenge_method=S256&state=abc")
+    check(consent.status == 200 && consent.headers["content-security-policy"]!!.contains("form-action https:"), "consent page")
+    val req = Regex("name=req value=\"([^\"]+)\"").find(consent.body)!!.groupValues[1]
+    val csrf = Regex("name=csrf value=\"([^\"]+)\"").find(consent.body)!!.groupValues[1]
+    check(send(port, "POST", "/authorize", body = "req=$req&csrf=$csrf&password=wrong").status == 401, "wrong password")
+    check(send(port, "POST", "/authorize", body = "req=$req&csrf=nope&password=correct+horse").status == 403, "wrong csrf")
+    val allowed = send(port, "POST", "/authorize", body = "req=$req&csrf=$csrf&password=correct+horse")
+    check(allowed.status == 302 && allowed.headers["location"]!!.startsWith("$redirect?code="), "redirect with code")
+    check(send(port, "POST", "/authorize", body = "req=$req&csrf=$csrf&password=correct+horse").status == 302, "a resubmit still works")
+    check(allowed.headers["location"]!!.contains("state=abc"), "state kept")
+    val code = allowed.headers["location"]!!.substringAfter("code=").substringBefore('&')
+    val exchange = "grant_type=authorization_code&code=$code&client_id=$id&client_secret=$secret"
+    check(send(port, "POST", "/token", body = "$exchange&code_verifier=wrong").status == 400, "bad verifier")
+    check(send(port, "POST", "/token", body = "$exchange&code_verifier=$verifier").status == 400, "a code works once")
+    val again = send(port, "POST", "/authorize", body = "req=$req&csrf=$csrf&password=correct+horse").headers["location"]!!
+    val token = send(port, "POST", "/token", body = "grant_type=authorization_code&code=${again.substringAfter("code=").substringBefore('&')}&client_id=$id&client_secret=$secret&code_verifier=$verifier")
+    check(token.status == 200, "token without redirect_uri")
+    val access = token.json["access_token"] as String
+    val refresh = token.json["refresh_token"] as String
+    val renewed = send(port, "POST", "/token", body = "grant_type=refresh_token&refresh_token=$refresh&client_id=$id&client_secret=$secret")
+    check(renewed.json["refresh_token"] == refresh, "refresh token kept")
+    check(!saved!!.contains(access) && !saved!!.contains(refresh) && !saved!!.contains(secret), "only digests stored")
+    check(OAuth(store, { password }).validAccess(access), "tokens survive a restart")
+
+    fun rpc(method: String, params: String = "{}", auth: String = access, extra: Map<String, String> = emptyMap(), rpcId: String = "1") =
+        send(port, "POST", "/mcp", mapOf("Authorization" to "Bearer $auth") + extra, """{"jsonrpc":"2.0",${if (rpcId.isEmpty()) "" else "\"id\":$rpcId,"}"method":"$method","params":$params}""")
+
+    val init = rpc("initialize", """{"protocolVersion":"2025-11-25","clientInfo":{"name":"test"}}""")
+    val result = init.json["result"] as Map<String, Any?>
+    check(result["protocolVersion"] == "2025-11-25" && (result["instructions"] as String).contains("report_task_status"), "initialize")
+    val session = mapOf("Mcp-Session-Id" to init.headers["mcp-session-id"]!!)
+    check(rpc("notifications/initialized", extra = session, rpcId = "").status == 202, "notification")
+    val list = rpc("tools/list", extra = session).body
+    check(list.contains("report_task_status") && list.contains("echo") && !list.contains("hidden"), "tool list")
+    check(send(port, "GET", "/mcp", mapOf("Authorization" to "Bearer $access")).status == 405, "GET is 405")
+    check(rpc("tools/list", auth = "nope").status == 401, "bad token")
+    check(rpc("tools/list", auth = static).status == 200, "static token")
+    check(rpc("tools/list", extra = mapOf("Origin" to "https://evil.example")).status == 403, "origin")
+    check(rpc("tools/list", extra = mapOf("Mcp-Session-Id" to "gone")).status == 404, "unknown session")
+
+    check(rpc("tools/call", """{"name":"echo","arguments":{"text":"hi"}}""", extra = session).body.contains("\"text\":\"hi\""), "call")
+    check(rpc("tools/call", """{"name":"echo","arguments":{}}""").body.contains("-32602"), "missing argument")
+    check(rpc("tools/call", """{"name":"boom"}""").body.contains("accessibility_off"), "typed error")
+    check(rpc("tools/call", """{"name":"slow"}""").body.contains("timeout"), "tool timeout")
+    check(announced.isEmpty(), "not finished yet")
+    check(rpc("tools/call", """{"name":"report_task_status","arguments":{"status":"completed","summary":"done"}}""").status == 200, "report")
+    check(announced.size == 1 && announced[0].status == "completed" && announced[0].calls.size == 3, "announced once: ${announced.size}")
+    Thread.sleep(1500)
+    check(announced.size == 1, "no idle announcement after a report")
+
+    rpc("tools/call", """{"name":"echo","arguments":{"text":"x"}}""")
+    Thread.sleep(1800)
+    check(announced.size == 2 && announced[1].status == "finished" && !announced[1].reported, "idle fallback")
+    tracker.report("completed", "late")
+    check(announced.size == 2 && tracker.history().last().status == "completed", "a late success is recorded quietly")
+    check(TaskTracker.decode(TaskTracker.encode(tracker.history())) == tracker.history(), "log round trip")
+
+    var limited = false
+    repeat(70) { if (rpc("tools/call", """{"name":"echo","arguments":{"text":"x"}}""").status == 429) limited = true }
+    check(limited, "rate limit")
+
+    oauth.revokeAll()
+    check(rpc("tools/list").status == 401, "revoked")
+    check(Sensitive.needsConfirmation("Send") && Sensitive.needsConfirmation("إرسال") && !Sensitive.needsConfirmation("Sender name"), "sensitive labels")
+    check(Updates.parse("""{"tag_name":"v2.1.0","assets":[{"name":"a.apk","browser_download_url":"https://github.com/o/r/releases/download/v2.1.0/a.apk"}]}""", "o/r", "2.0.0") != null, "update found")
+    check(Updates.parse("""{"tag_name":"v2.1.0","prerelease":true,"assets":[]}""", "o/r", "2.0.0") == null, "prerelease ignored")
+    check(!Updates.mayInstall("a", "a", setOf("11"), setOf("22")), "other signer refused")
+
+    server.stop()
+    println("All $checks checks passed")
+    exitProcess(0)
+}

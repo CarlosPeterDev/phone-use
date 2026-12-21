@@ -1,0 +1,93 @@
+package dev.carlospeter.phoneuse
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import dev.carlospeter.phoneuse.core.Secrets
+import java.security.KeyStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** Everything that survives process death. */
+class Config(context: Context) {
+    private val prefs = context.getSharedPreferences("phoneuse", Context.MODE_PRIVATE)
+
+    private fun string(key: String, default: String = "") = object : ReadWriteProperty<Any, String> {
+        override fun getValue(thisRef: Any, property: KProperty<*>) = prefs.getString(key, default) ?: default
+        override fun setValue(thisRef: Any, property: KProperty<*>, value: String) = prefs.edit().putString(key, value).apply()
+    }
+
+    private fun flag(key: String, default: Boolean = false) = object : ReadWriteProperty<Any, Boolean> {
+        override fun getValue(thisRef: Any, property: KProperty<*>) = prefs.getBoolean(key, default)
+        override fun setValue(thisRef: Any, property: KProperty<*>, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
+    }
+
+    private fun number(key: String, default: Int) = object : ReadWriteProperty<Any, Int> {
+        override fun getValue(thisRef: Any, property: KProperty<*>) = prefs.getInt(key, default)
+        override fun setValue(thisRef: Any, property: KProperty<*>, value: Int) = prefs.edit().putInt(key, value).apply()
+    }
+
+    var introSeen by flag("introSeen")
+    var sound by flag("sound", true)
+    var speech by flag("speech", false)
+    var checkUpdates by flag("checkUpdates", true)
+    var wantRunning by flag("wantRunning")
+    var accessibilityWasOn by flag("accessibilityWasOn")
+    var idleSeconds by number("idleSeconds", 20)
+    var folder by string("folder")
+    var oauthState by string("oauth", "{}")
+    var taskHistory by string("tasks", "[]")
+    var lastUrl by string("lastUrl")
+
+    var passwordHash: String?
+        get() = prefs.getString("password", null)
+        set(value) = prefs.edit().putString("password", value).apply()
+
+    /** The fixed bearer token for clients without OAuth, encrypted by a key that never leaves the Keystore. */
+    val token: String
+        @Synchronized get() = prefs.getString("token", null)?.let(::decrypt) ?: rotateToken()
+
+    @Synchronized
+    fun rotateToken(): String = Secrets.token().also { prefs.edit().putString("token", encrypt(it)).apply() }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("phoneuse", null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(
+                KeyGenParameterSpec.Builder("phoneuse", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
+            )
+        }.generateKey()
+    }
+
+    private fun encrypt(text: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    private fun decrypt(stored: String): String? = runCatching {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        String(cipher.doFinal(bytes, 12, bytes.size - 12))
+    }.getOrNull()
+
+    fun logLines(): List<String> = prefs.getString("log", "")!!.split('\n').filter { it.isNotEmpty() }
+
+    @Synchronized
+    fun log(message: String) {
+        val line = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + "  " + message.replace('\n', ' ').take(200)
+        android.util.Log.i("PhoneUse", message.take(200))
+        prefs.edit().putString("log", (logLines() + line).takeLast(200).joinToString("\n")).apply()
+    }
+}

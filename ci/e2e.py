@@ -1,0 +1,212 @@
+"""Runs against the development build on an emulator: links with OAuth like a web client, drives the phone
+through MCP, then does the same handshake through a real Quick Tunnel. Writes out/result.txt."""
+import base64, hashlib, json, os, re, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+
+PKG = "dev.carlospeter.phoneuse.dev"
+SERVICE = PKG + "/dev.carlospeter.phoneuse.ScreenService"
+PASSWORD = "emulator-test-password"
+results = []
+os.makedirs("out/screenshots", exist_ok=True)
+
+
+def adb(*args, binary=False):
+    p = subprocess.run(["adb", *args], capture_output=True, check=False, timeout=120)
+    return p.stdout if binary else p.stdout.decode(errors="replace")
+
+
+def check(ok, name, detail=""):
+    results.append(f"{'PASS' if ok else 'FAIL'}  {name} {detail}".rstrip())
+    print(results[-1], flush=True)
+    open("out/result.txt", "w").write("\n".join(results) + "\n")
+
+
+def send(extra):
+    adb("shell", f"am broadcast -a dev.carlospeter.phoneuse.TEST -p {PKG} {extra}")
+
+
+def status():
+    send("")
+    time.sleep(1.5)
+    lines = re.findall(r"status=running:(\S+) port:(\d+) url:(\S+) token:(\S+) a11y:(\S+)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+    return dict(zip(("running", "port", "url", "token", "a11y"), lines[-1])) if lines else {}
+
+
+def shot(name, screen=None, wait=3):
+    if screen:
+        adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", screen)
+    time.sleep(wait)
+    open(f"out/screenshots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", binary=True))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+
+
+def http(url, data=None, headers=None, form=False):
+    headers = dict(headers or {})
+    headers.setdefault("User-Agent", "phoneuse-e2e")
+    if data is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+        data = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode()
+    try:
+        with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=45) as r:
+            return r.status, dict(r.headers), r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read().decode()
+
+
+def link(base):
+    """The same steps a cloud web client takes: challenge, discovery, registration, consent, token."""
+    code, headers, _ = http(base + "/mcp", {})
+    check(code == 401 and "resource_metadata" in str(headers), "unauthenticated request is challenged")
+    check(http(base + "/.well-known/oauth-authorization-server")[0] == 200, "discovery")
+    redirect = "https://oauth-redirect.googleusercontent.com/r/test"
+    code, _, body = http(base + "/register", {"client_name": "E2E", "redirect_uris": [redirect], "token_endpoint_auth_method": "client_secret_post"})
+    check(code == 201, "dynamic registration", str(code))
+    client = json.loads(body)
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    query = urllib.parse.urlencode({"response_type": "code", "client_id": client["client_id"], "redirect_uri": redirect,
+                                    "code_challenge": challenge, "code_challenge_method": "S256", "state": "s1"})
+    code, _, page = http(base + "/authorize?" + query)
+    req = re.search(r'name=req value="([^"]+)"', page).group(1)
+    csrf = re.search(r'name=csrf value="([^"]+)"', page).group(1)
+    code, headers, _ = http(base + "/authorize", {"req": req, "csrf": csrf, "password": PASSWORD}, form=True)
+    location = headers.get("Location") or headers.get("location") or ""
+    check(code == 302 and "code=" in location, "password consent redirects", str(code))
+    auth = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"][0]
+    code, _, body = http(base + "/token", {"grant_type": "authorization_code", "code": auth, "code_verifier": verifier,
+                                           "client_id": client["client_id"], "client_secret": client["client_secret"]}, form=True)
+    check(code == 200, "token exchange", str(code))
+    return json.loads(body)["access_token"]
+
+
+class Client:
+    def __init__(self, base, token):
+        self.base, self.headers, self.n = base, {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream"}, 0
+        code, headers, _ = self.raw("initialize", {"protocolVersion": "2025-11-25", "clientInfo": {"name": "e2e"}})
+        check(code == 200, "initialize", str(code))
+        self.headers["Mcp-Session-Id"] = headers.get("Mcp-Session-Id") or headers.get("mcp-session-id") or ""
+
+    def raw(self, method, params):
+        self.n += 1
+        return http(self.base + "/mcp", {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}, self.headers)
+
+    def call(self, name, **arguments):
+        _, _, body = self.raw("tools/call", {"name": name, "arguments": arguments})
+        result = json.loads(body).get("result")
+        if result is None:
+            return True, body, None
+        image = next((c["data"] for c in result["content"] if c["type"] == "image"), None)
+        return result.get("isError", False), result["content"][0]["text"], image
+
+
+def main():
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
+    apk = [f for f in os.listdir("dist") if f.endswith("-dev.apk")][0]
+    print(adb("install", "-r", "dist/" + apk))
+    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    adb("logcat", "-c")
+    shot("intro", "home", 8)
+    send("--es onboarded yes --es password " + PASSWORD)
+    time.sleep(3)
+    adb("shell", "am", "force-stop", PKG)
+    shot("setup", "home", 6)
+    bound = False
+    for _ in range(3):
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
+        adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+        for _ in range(10):
+            time.sleep(2)
+            if status().get("a11y") == "true":
+                bound = True
+                break
+        if bound:
+            break
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
+    check(bound, "accessibility service connects")
+    shot("ready", "home")
+    send("--es session start")
+    for _ in range(45):
+        time.sleep(3)
+        s = status()
+        if s.get("url", "null") != "null":
+            break
+    s = status()
+    check(s.get("running") == "true", "session starts", s.get("port", ""))
+    public = s.get("url", "null")
+    check(public != "null", "quick tunnel gives an address", public)
+
+    adb("forward", "tcp:8765", "tcp:" + s["port"])
+    local = "http://127.0.0.1:8765"
+    # Discovery documents carry the public address, so the local flow only follows the paths.
+    token = link(local)
+    mcp = Client(local, token)
+    names = [t["name"] for t in json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"]]
+    check({"get_screen", "tap", "open_app", "report_task_status"} <= set(names), "tools listed", str(len(names)))
+
+    shot("home", "home")
+    err, text, _ = mcp.call("get_screen")
+    check(err and "blocked" in text, "cannot read Phone Use's own screen", text[:60])
+    err, text, _ = mcp.call("open_app", app="Settings")
+    check(not err, "open_app", text[:60])
+    time.sleep(3)
+    err, text, _ = mcp.call("get_screen")
+    check(not err and "com.android.settings" in text, "get_screen reads Settings", text[:80].replace("\n", " "))
+    open("out/screen.txt", "w").write(text)
+    check(not mcp.call("swipe", x1=500, y1=800, x2=500, y2=300)[0], "swipe")
+    err, text, _ = mcp.call("take_screenshot")
+    check(err and "screenshots_not_allowed" in text, "screenshot refused without consent")
+    send("--es screenshots yes")
+    time.sleep(2)
+    err, text, image = mcp.call("take_screenshot")
+    check(not err and bool(image), "screenshot after consent", text[:80])
+    if image:
+        open("out/screenshots/ai-view.jpg", "wb").write(base64.b64decode(image))
+    check(not mcp.call("press_key", key="home")[0], "press_key home")
+    check(not mcp.call("report_task_status", status="completed", summary="Opened Settings and scrolled")[0], "report_task_status")
+    time.sleep(2)
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    shot("notification")
+    adb("shell", "cmd", "statusbar", "collapse")
+    check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "completion notification posted")
+    mcp.call("get_device_info")
+    time.sleep(26)
+    check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
+    shot("activity", "activity")
+    shot("connect", "connect", 5)
+    shot("settings", "settings")
+    shot("help", "help")
+
+    if public != "null":
+        ok = False
+        for _ in range(30):
+            try:
+                if http(public + "/health")[0] == 200:
+                    ok = True
+                    break
+            except Exception:
+                pass
+            time.sleep(4)
+        check(ok, "public address answers /health through Cloudflare")
+        if ok:
+            remote = Client(public, link(public))
+            err, text, _ = remote.call("get_device_info")
+            check(not err, "tool call through the tunnel", text[:80].replace("\n", " "))
+    send("--es session stop")
+    time.sleep(3)
+    check(status().get("running") == "false", "session stops")
+
+
+try:
+    main()
+except Exception as e:
+    check(False, "test script", repr(e))
+finally:
+    open("out/logcat.txt", "w").write("\n".join(adb("logcat", "-d", "-v", "brief", "PhoneUse:V", "PhoneUseTunnel:V", "AndroidRuntime:E", "*:S").splitlines()[-300:]))
+sys.exit(1 if any(r.startswith("FAIL") for r in results) else 0)

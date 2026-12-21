@@ -1,0 +1,206 @@
+package dev.carlospeter.phoneuse
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
+import dev.carlospeter.phoneuse.core.HttpServer
+import dev.carlospeter.phoneuse.core.Mcp
+import dev.carlospeter.phoneuse.core.Secrets
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlin.concurrent.thread
+
+data class Session(
+    val running: Boolean = false,
+    val paused: Boolean = false,
+    /** Allowed again for every session; never remembered. */
+    val screenshots: Boolean = false,
+    val port: Int = 0,
+    val url: String? = null,
+    val since: Long = 0,
+    /** When the public address last answered, or 0 if it has not yet. */
+    val reachableAt: Long = 0,
+    val online: Boolean = true,
+    val problem: String? = null
+)
+
+/** Keeps the local MCP server and its tunnel alive while the owner's session runs. */
+class BridgeService : Service() {
+    private var server: HttpServer? = null
+    private var tunnel: Tunnel? = null
+    @Volatile private var checker: Thread? = null
+    private var network: ConnectivityManager.NetworkCallback? = null
+    private val app get() = application as App
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A null intent means Android recreated the service after killing the process.
+        if (intent?.action == STOP) {
+            app.config.log(intent.getStringExtra("reason") ?: "Stopped")
+            app.config.wantRunning = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!app.config.wantRunning) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            val type = when {
+                Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                else -> 0
+            }
+            ServiceCompat.startForeground(this, 1, notification(), type)
+        } catch (e: Exception) {
+            app.config.log("Android refused to start the session: ${e.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (server == null) {
+            if (intent == null) app.config.log("Restarted by Android after the app was killed")
+            start(intent?.getBooleanExtra("tunnel", true) ?: true)
+        }
+        return START_STICKY
+    }
+
+    private fun start(useTunnel: Boolean) {
+        val config = app.config
+        val mcp = Mcp(
+            DeviceTools(this).all(), app.oauth, app.tracker,
+            { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log
+        )
+        val s = HttpServer(mcp::handle)
+        val port = try {
+            s.start((8765..8774).toList())
+        } catch (e: Exception) {
+            config.log(e.message ?: "The local server did not start")
+            state.value = Session(problem = "The local server did not start: ${e.message}")
+            config.wantRunning = false
+            stopSelf()
+            return
+        }
+        server = s
+        state.value = Session(running = true, port = port, since = System.currentTimeMillis())
+        config.log("Session started on 127.0.0.1:$port")
+        ScreenService.running.value?.showPill()
+        watchNetwork()
+        if (useTunnel) {
+            tunnel = Tunnel(this, port, config::log, ::address) { problem ->
+                state.update { it.copy(problem = problem) }
+                refresh()
+            }.also { it.start() }
+        }
+        checker = thread(isDaemon = true, name = "phoneuse-health") {
+            val self = Thread.currentThread()
+            var wait = 3_000L
+            while (checker === self) {
+                try { Thread.sleep(wait) } catch (e: InterruptedException) { break }
+                val url = state.value.url
+                wait = 3_000L
+                if (url != null && Tunnel.reachable(url)) {
+                    state.update { if (it.url == url) it.copy(reachableAt = System.currentTimeMillis(), problem = null) else it }
+                    wait = 60_000L
+                }
+            }
+        }
+    }
+
+    private fun address(url: String?) {
+        state.update { it.copy(url = url, reachableAt = 0, problem = if (url != null) null else it.problem) }
+        checker?.interrupt()
+        val config = app.config
+        if (url != null && url != config.lastUrl) {
+            if (config.lastUrl.isNotEmpty()) {
+                getSystemService(NotificationManager::class.java).notify(
+                    4, Notification.Builder(this, App.ALERTS).setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle("New connector address")
+                        .setContentText("Remove the old connector in your AI app and add the new one.")
+                        .setContentIntent(openApp(this, "connect")).setAutoCancel(true).build()
+                )
+            }
+            config.lastUrl = url
+        }
+        refresh()
+    }
+
+    private fun watchNetwork() {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
+                state.update { it.copy(online = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) }
+            }
+
+            override fun onLost(n: Network) {
+                state.update { it.copy(online = false) }
+            }
+        }
+        manager.registerDefaultNetworkCallback(callback)
+        network = callback
+    }
+
+    private fun refresh() {
+        if (state.value.running) getSystemService(NotificationManager::class.java).notify(1, notification())
+    }
+
+    private fun notification(): Notification {
+        val s = state.value
+        return Notification.Builder(this, App.SESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Phone Use session is running")
+            .setContentText(s.url ?: s.problem ?: "Getting an address…")
+            .setOngoing(true)
+            .setContentIntent(openApp(this, "home"))
+            .addAction(
+                Notification.Action.Builder(null, "Stop", PendingIntent.getService(
+                    this, 1, Intent(this, BridgeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE
+                )).build()
+            ).build()
+    }
+
+    override fun onDestroy() {
+        checker = null
+        tunnel?.stop()
+        server?.stop()
+        server = null
+        network?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        app.tracker.stop()
+        ScreenService.running.value?.hidePill()
+        state.value = Session()
+        if (app.config.wantRunning) {
+            getSystemService(NotificationManager::class.java).notify(
+                5, Notification.Builder(this, App.ALERTS).setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("The session ended unexpectedly").setContentText("Tap to start it again.")
+                    .setContentIntent(openApp(this, "home")).setAutoCancel(true).build()
+            )
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val STOP = "stop"
+        val state = MutableStateFlow(Session())
+
+        fun start(context: Context, tunnel: Boolean = true) {
+            (context.applicationContext as App).config.wantRunning = true
+            context.startForegroundService(Intent(context, BridgeService::class.java).putExtra("tunnel", tunnel))
+        }
+
+        fun stop(context: Context, reason: String = "Stopped by the owner") {
+            (context.applicationContext as App).config.wantRunning = false
+            if (state.value.running) {
+                context.startService(Intent(context, BridgeService::class.java).setAction(STOP).putExtra("reason", reason))
+            }
+        }
+    }
+}

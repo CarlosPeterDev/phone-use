@@ -1,0 +1,329 @@
+package dev.carlospeter.phoneuse
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.documentfile.provider.DocumentFile
+import dev.carlospeter.phoneuse.core.Output
+import dev.carlospeter.phoneuse.core.Param
+import dev.carlospeter.phoneuse.core.Sensitive
+import dev.carlospeter.phoneuse.core.Tool
+import dev.carlospeter.phoneuse.core.ToolException
+import dev.carlospeter.phoneuse.core.Type
+
+/** The device actions offered to the AI. Screen coordinates are always 0 to 1000 in each direction. */
+class DeviceTools(private val context: Context) {
+    private class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
+
+    private var elements = emptyList<Element>()
+    private val app get() = context.applicationContext as App
+
+    /** Screenshots are off until the owner allows them for the running session. */
+    private fun screenshotsAllowed() = BridgeService.state.value.screenshots
+
+    private fun hasService() = ScreenService.running.value != null
+    private fun folder(): DocumentFile? = app.config.folder.takeIf { it.isNotEmpty() }
+        ?.let { DocumentFile.fromTreeUri(context, Uri.parse(it)) }?.takeIf { it.canRead() }
+
+    private fun paused() {
+        if (BridgeService.state.value.paused) throw ToolException("paused", "The owner paused the session. Wait and try again later.")
+    }
+
+    /** The service, after checking that the phone can be acted on and the front app is not Phone Use itself. */
+    private fun service(): ScreenService {
+        paused()
+        val s = ScreenService.running.value
+            ?: throw ToolException("accessibility_off", "Ask the owner to turn on Phone Use in Android's Accessibility settings")
+        if (!context.getSystemService(PowerManager::class.java).isInteractive) throw ToolException("screen_off", "The screen is off")
+        if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) throw ToolException("device_locked", "The phone is locked")
+        if (front(s) == context.packageName) {
+            throw ToolException("blocked", "Phone Use's own screens cannot be read or controlled. Use open_app or press_key home to leave.")
+        }
+        return s
+    }
+
+    private fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
+
+    private fun ask(s: ScreenService, what: String) {
+        if (!s.confirm(what)) throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
+    }
+
+    /** Asks first when the control looks consequential or belongs to system settings or the installer. */
+    private fun guard(s: ScreenService, label: String) {
+        val owner = front(s)
+        val system = listOf("com.android.settings", "packageinstaller", "permissioncontroller", "com.android.vending").any { it in owner }
+        if (system || Sensitive.needsConfirmation(label)) ask(s, "Press \"${label.ifBlank { "a control" }.take(60)}\" in ${appName(owner)}")
+    }
+
+    private fun appName(pkg: String): String = runCatching {
+        context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg.ifEmpty { "the current app" })
+
+    private fun screenSize(): Pair<Int, Int> {
+        val m = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(0).getRealMetrics(m)
+        return m.widthPixels to m.heightPixels
+    }
+
+    private fun px(x: Int, size: Int) = (x.coerceIn(0, 1000) / 1000f * (size - 1))
+
+    private fun own(n: AccessibilityNodeInfo): String = if (n.isPassword) "" else
+        (n.text?.takeIf { it.isNotBlank() } ?: n.contentDescription?.takeIf { it.isNotBlank() } ?: n.hintText ?: "").toString()
+
+    private fun inner(n: AccessibilityNodeInfo, depth: Int): String = if (depth > 4) "" else buildString {
+        for (i in 0 until n.childCount) {
+            val c = n.getChild(i) ?: continue
+            if (c.isClickable) continue
+            append(own(c).ifBlank { inner(c, depth + 1) }).append(' ')
+            if (length > 100) break
+        }
+    }.trim()
+
+    private fun readScreen(s: ScreenService): String {
+        val root = s.rootInActiveWindow ?: throw ToolException("no_window", "Android reports no readable window right now")
+        val (w, h) = screenSize()
+        val found = mutableListOf<Element>()
+        val lines = StringBuilder()
+        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 40 || found.size >= 150 || !n.isVisibleToUser) return
+            val actionable = n.isClickable || n.isEditable || n.isScrollable || n.isCheckable
+            var label = own(n)
+            if (label.isBlank() && (n.isClickable || n.isCheckable)) label = inner(n, 0)
+            if (actionable || label.isNotBlank()) {
+                val r = Rect().also(n::getBoundsInScreen)
+                if (r.width() > 0 && r.height() > 0) {
+                    label = label.replace('\n', ' ').take(120)
+                    found += Element(n, label, r)
+                    val traits = listOfNotNull(
+                        if (n.isClickable) "clickable" else null, if (n.isEditable) "editable" else null,
+                        if (n.isScrollable) "scrollable" else null, if (n.isPassword) "password" else null,
+                        if (n.isCheckable) (if (n.isChecked) "on" else "off") else null
+                    )
+                    lines.append('[').append(found.size).append("] ").append(n.className?.toString()?.substringAfterLast('.') ?: "View")
+                        .append(" \"").append(label).append("\" at ").append(r.centerX() * 1000 / w).append(',').append(r.centerY() * 1000 / h)
+                    if (traits.isNotEmpty()) lines.append(' ').append(traits.joinToString(" "))
+                    lines.append('\n')
+                }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i) ?: continue, depth + 1)
+        }
+        walk(root, 0)
+        elements = found
+        val pkg = root.packageName?.toString() ?: ""
+        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$lines"
+    }
+
+    private fun element(id: Int): Element = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
+        ?: throw ToolException("stale_element", "That element is gone. Call get_screen again.")
+
+    private fun settle() = Thread.sleep(500)
+
+    private fun done(s: ScreenService, text: String): Output {
+        settle()
+        return Output("$text Front app: ${appName(front(s))}.")
+    }
+
+    private fun tap(x: Int, y: Int, long: Boolean) {
+        val s = service()
+        val (w, h) = screenSize()
+        val px = px(x, w)
+        val py = px(y, h)
+        if (s.onOverlay(px.toInt(), py.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
+        s.gesture(Path().apply { moveTo(px, py) }, if (long) 700 else 60)
+    }
+
+    private fun launchable() = context.packageManager
+        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        .map { it.loadLabel(context.packageManager).toString() to it.activityInfo.packageName }
+        .filter { it.second != context.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+
+    /** A path inside the chosen folder, one segment at a time, so nothing can reach outside it. */
+    private fun locate(path: String): DocumentFile {
+        var at = folder() ?: throw ToolException("no_folder", "The owner has not chosen a folder for files")
+        for (part in path.split('/').filter { it.isNotEmpty() && it != "." }) {
+            if (part == "..") throw ToolException("blocked", "Paths cannot leave the chosen folder")
+            at = at.findFile(part) ?: throw ToolException("not_found", "No such file: $path")
+        }
+        return at
+    }
+
+    private val x = Param("x", Type.INTEGER, "Horizontal position, 0-1000")
+    private val y = Param("y", Type.INTEGER, "Vertical position, 0-1000")
+    private val path = Param("path", Type.STRING, "Path inside the owner's chosen folder", required = true)
+
+    fun all(): List<Tool> = listOf(
+        Tool("get_device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
+            val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val (w, h) = screenSize()
+            Output(
+                "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, battery $battery%, screen ${w}x$h.\n" +
+                    "Screen control: ${if (hasService()) "on" else "off"}. Screenshots: ${if (screenshotsAllowed()) "allowed" else "not allowed"}. " +
+                    "Files folder: ${if (folder() != null) "chosen" else "not chosen"}."
+            )
+        },
+        Tool("list_apps", "Apps that can be opened, as name and package.", available = { true }) {
+            paused()
+            Output(launchable().joinToString("\n") { "${it.first} — ${it.second}" })
+        },
+        Tool("open_app", "Open an app by its name or package.", listOf(Param("app", Type.STRING, "Name or package", required = true)), available = ::hasService) { a ->
+            paused()
+            val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Screen control is off")
+            val wanted = a.string("app").trim()
+            val apps = launchable()
+            val match = apps.firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }
+                ?: apps.firstOrNull { it.first.contains(wanted, true) }
+                ?: throw ToolException("not_found", "No app called $wanted. Use list_apps.")
+            val intent = context.packageManager.getLaunchIntentForPackage(match.second)
+                ?: throw ToolException("not_found", "${match.first} cannot be opened")
+            // An enabled accessibility service may start activities from the background.
+            s.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Thread.sleep(1200)
+            Output("Opened ${match.first}. Call get_screen to see it.")
+        },
+        Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.", available = ::hasService) {
+            Output(readScreen(service()))
+        },
+        Tool("take_screenshot", "A picture of the screen. Use only when get_screen is not enough.", timeoutSeconds = 20,
+            available = { hasService() && Build.VERSION.SDK_INT >= 30 }) {
+            val s = service()
+            if (!screenshotsAllowed()) throw ToolException("screenshots_not_allowed", "Ask the owner to switch on \"Allow screenshots\" on the Phone Use home screen")
+            Output("Screenshot of ${appName(front(s))}.", image = s.capture())
+        },
+        Tool("tap", "Press an element from get_screen (element), or a position (x, y).",
+            listOf(Param("element", Type.INTEGER, "Number from get_screen"), x, y, Param("long", Type.BOOLEAN, "Press and hold")),
+            timeoutSeconds = 30, available = ::hasService) { a ->
+            val s = service()
+            val long = a.flag("long")
+            val id = a.int("element")
+            if (id != null) {
+                val e = element(id)
+                guard(s, e.label)
+                val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+                if (!e.node.performAction(action)) {
+                    val (w, h) = screenSize()
+                    tap(e.bounds.centerX() * 1000 / w, e.bounds.centerY() * 1000 / h, long)
+                }
+                done(s, "Pressed \"${e.label}\".")
+            } else {
+                val tx = a.int("x") ?: throw ToolException("bad_arguments", "Give element, or x and y")
+                val ty = a.int("y") ?: throw ToolException("bad_arguments", "Give element, or x and y")
+                val (w, h) = screenSize()
+                readScreen(s)
+                val under = elements.filter { it.bounds.contains(px(tx, w).toInt(), px(ty, h).toInt()) }
+                    .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
+                guard(s, under?.label ?: "")
+                tap(tx, ty, long)
+                done(s, "Pressed $tx,$ty.")
+            }
+        },
+        Tool("swipe", "Swipe from one position to another, for scrolling.",
+            listOf("x1", "y1", "x2", "y2").map { Param(it, Type.INTEGER, "0-1000", required = true) }, available = ::hasService) { a ->
+            val s = service()
+            val (w, h) = screenSize()
+            val from = px(a.int("x1")!!, w) to px(a.int("y1")!!, h)
+            val to = px(a.int("x2")!!, w) to px(a.int("y2")!!, h)
+            if (s.onOverlay(from.first.toInt(), from.second.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
+            s.gesture(Path().apply { moveTo(from.first, from.second); lineTo(to.first, to.second) }, 300)
+            done(s, "Swiped.")
+        },
+        Tool("type_text", "Replace the text of a field. Gives the focused field unless element is set.",
+            listOf(Param("text", Type.STRING, "Text to put in the field", required = true), Param("element", Type.INTEGER, "Field number from get_screen"),
+                Param("submit", Type.BOOLEAN, "Press the keyboard's enter or search key after typing")),
+            timeoutSeconds = 30, available = ::hasService) { a ->
+            val s = service()
+            val node = a.int("element")?.let { element(it).node }
+                ?: s.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?: throw ToolException("no_field", "No text field is focused. Tap one first.")
+            if (node.isPassword) throw ToolException("blocked", "Phone Use does not type into password fields")
+            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, a.string("text")) }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw ToolException("failed", "The field did not accept text")
+            if (a.flag("submit")) {
+                if (Build.VERSION.SDK_INT < 30) throw ToolException("unsupported", "Text was typed. Pressing enter needs Android 11; tap the button instead.")
+                val search = "${node.hintText} ${node.viewIdResourceName} ${node.contentDescription}".lowercase()
+                if (listOf("search", "url", "address", "بحث").none { it in search }) ask(s, "Submit this text in ${appName(front(s))}:\n${a.string("text").take(120)}")
+                if (!node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+                    throw ToolException("failed", "Text was typed but enter was not accepted")
+                }
+            }
+            done(s, "Typed.")
+        },
+        Tool("press_key", "Press a system key.",
+            listOf(Param("key", Type.STRING, "Which key", required = true, choices = listOf("back", "home", "recents", "notifications"))),
+            available = ::hasService) { a ->
+            paused()
+            val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Screen control is off")
+            val action = when (a.string("key")) {
+                "back" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+                "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+                "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+                else -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+            }
+            if (!s.performGlobalAction(action)) throw ToolException("failed", "Android did not accept the key")
+            done(s, "Done.")
+        },
+        Tool("open_settings", "Open a page of Android's settings. It only opens the page.",
+            listOf(Param("page", Type.STRING, "Which page", required = true, choices = listOf("main", "wifi", "bluetooth", "display", "sound", "apps", "battery"))),
+            available = ::hasService) { a ->
+            paused()
+            val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Screen control is off")
+            val action = when (a.string("page")) {
+                "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                "sound" -> Settings.ACTION_SOUND_SETTINGS
+                "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+                "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                else -> Settings.ACTION_SETTINGS
+            }
+            s.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            done(s, "Opened.")
+        },
+        Tool("list_files", "List a folder inside the owner's chosen folder.", listOf(Param("path", Type.STRING, "Folder, empty for the top")),
+            available = { folder() != null }) { a ->
+            paused()
+            val items = locate(a.string("path")).listFiles().take(500)
+            Output(items.joinToString("\n") { if (it.isDirectory) "${it.name}/" else "${it.name} (${it.length()} bytes)" }.ifEmpty { "Empty." })
+        },
+        Tool("read_file", "Read a text file.", listOf(path), available = { folder() != null }) { a ->
+            paused()
+            val file = locate(a.string("path"))
+            if (!file.isFile || file.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB can be read")
+            Output(context.contentResolver.openInputStream(file.uri)!!.use { String(it.readBytes()) })
+        },
+        Tool("write_file", "Create or replace a text file.", listOf(path, Param("content", Type.STRING, "Text", required = true)),
+            timeoutSeconds = 30, available = { folder() != null }) { a ->
+            paused()
+            val parts = a.string("path").split('/').filter { it.isNotEmpty() && it != "." }
+            if (parts.isEmpty() || ".." in parts) throw ToolException("blocked", "Give a path inside the chosen folder")
+            val parent = locate(parts.dropLast(1).joinToString("/"))
+            val existing = parent.findFile(parts.last())
+            if (existing != null) {
+                val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Replacing a file needs the owner's approval, which needs screen control")
+                ask(s, "Replace the file ${a.string("path")}")
+            }
+            val file = existing ?: parent.createFile("application/octet-stream", parts.last())
+                ?: throw ToolException("failed", "Could not create the file")
+            context.contentResolver.openOutputStream(file.uri, "wt")!!.use { it.write(a.string("content").toByteArray()) }
+            Output("Saved.")
+        },
+        Tool("delete_file", "Delete a file. The owner must approve on the phone.", listOf(path), timeoutSeconds = 30,
+            available = { folder() != null && hasService() }) { a ->
+            paused()
+            val file = locate(a.string("path"))
+            if (!file.isFile) throw ToolException("blocked", "Only single files can be deleted")
+            ask(ScreenService.running.value!!, "Delete the file ${a.string("path")}")
+            if (!file.delete()) throw ToolException("failed", "Could not delete it")
+            Output("Deleted.")
+        }
+    )
+}

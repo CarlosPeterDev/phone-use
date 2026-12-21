@@ -1,6 +1,6 @@
 """Runs against the development build on an emulator: links with OAuth like a web client, drives the phone
 through MCP, then does the same handshake through a real Quick Tunnel. Writes out/result.txt."""
-import base64, hashlib, json, os, re, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 PKG = "dev.carlospeter.phoneuse.dev"
 SERVICE = PKG + "/dev.carlospeter.phoneuse.ScreenService"
@@ -27,8 +27,8 @@ def send(extra):
 def status():
     send("")
     time.sleep(1.5)
-    lines = re.findall(r"status=running:(\S+) port:(\d+) url:(\S+) token:(\S+) a11y:(\S+)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
-    return dict(zip(("running", "port", "url", "token", "a11y"), lines[-1])) if lines else {}
+    lines = re.findall(r"status=running:(\S+) port:(\d+) url:(\S+) token:(\S+) a11y:(\S+) reached:(\S+)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+    return dict(zip(("running", "port", "url", "token", "a11y", "reached"), lines[-1])) if lines else {}
 
 
 def shot(name, screen=None, wait=3):
@@ -105,6 +105,41 @@ class Client:
         return result.get("isError", False), result["content"][0]["text"], image
 
 
+def find_colour(rgb):
+    """Centre of the pixels of one exact colour, read from a raw screen capture."""
+    raw = adb("exec-out", "screencap", binary=True)
+    w, h = int.from_bytes(raw[0:4], "little"), int.from_bytes(raw[4:8], "little")
+    start = len(raw) - w * h * 4
+    hits = [(x, y) for y in range(0, h, 4) for x in range(0, w, 4) if tuple(raw[start + (y * w + x) * 4:start + (y * w + x) * 4 + 3]) == rgb]
+    return (sum(p[0] for p in hits) // len(hits), sum(p[1] for p in hits) // len(hits)) if len(hits) > 50 else None
+
+
+def approval(mcp):
+    """A press inside system settings must wait for the owner: unanswered means no, Allow lets it through."""
+    mcp.call("open_app", app="Settings")
+    time.sleep(3)
+    screen = mcp.call("get_screen")[1]
+    element = int(re.search(r"\[(\d+)\][^\n]* clickable", screen).group(1))
+    for answer in (False, True):
+        out = []
+        t = threading.Thread(target=lambda: out.append(mcp.call("tap", element=element)))
+        t.start()
+        time.sleep(4)
+        shot("approval", wait=0)
+        if answer:
+            where = find_colour((90, 105, 230))
+            check(where is not None, "Allow button is on screen")
+            if where:
+                adb("shell", "input", "tap", str(where[0]), str(where[1]))
+        t.join(60)
+        err, text = out[0][0], out[0][1]
+        if answer:
+            check(not err, "Allow lets the press through", text[:60])
+        else:
+            check(err and "denied" in text, "an unanswered request is denied", text[:60])
+    mcp.call("press_key", key="home")
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
@@ -175,6 +210,7 @@ def main():
     shot("notification")
     adb("shell", "cmd", "statusbar", "collapse")
     check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "completion notification posted")
+    approval(mcp)
     mcp.call("get_device_info")
     time.sleep(26)
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
@@ -198,6 +234,7 @@ def main():
             remote = Client(public, link(public))
             err, text, _ = remote.call("get_device_info")
             check(not err, "tool call through the tunnel", text[:80].replace("\n", " "))
+    check(status().get("reached") == "true", "the app's own check reached its public address")
     send("--es session stop")
     time.sleep(3)
     check(status().get("running") == "false", "session stops")

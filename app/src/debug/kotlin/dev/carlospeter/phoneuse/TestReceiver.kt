@@ -18,6 +18,6 @@ class TestReceiver : BroadcastReceiver() {
         }
         if (intent.hasExtra("screenshots")) BridgeService.state.update { it.copy(screenshots = true) }
         val s = BridgeService.state.value
-        Log.i("PhoneUseTest", "status=running:${s.running} port:${s.port} url:${s.url} token:${config.token} a11y:${ScreenService.running.value != null}")
+        Log.i("PhoneUseTest", "status=running:${s.running} port:${s.port} url:${s.url} token:${config.token} a11y:${ScreenService.running.value != null} reached:${s.reachableAt > 0}")
     }
 }

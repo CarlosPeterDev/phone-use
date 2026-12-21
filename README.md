@@ -1,5 +1,63 @@
 # Phone Use
 
-Android-first AI device-control bridge.
+Let an AI client you already use operate your own Android phone, within what you allow. Phone Use is an MCP server that runs on the phone itself: no computer, no Termux, no domain, no API key.
 
-> Fresh project workspace. Implementation specification and source code will be added after architecture is finalized.
+<p><img src="docs/screenshots/ready.png" width="190" alt="Home"> <img src="docs/screenshots/connect.png" width="190" alt="Connect"> <img src="docs/screenshots/activity.png" width="190" alt="Activity log"> <img src="docs/screenshots/notification.png" width="190" alt="Task finished notification"></p>
+
+Screenshots are from the app running on an Android 14 emulator.
+
+## Real limitations
+
+- **The address is not permanent.** A free Cloudflare Quick Tunnel gets a new hostname whenever it restarts. Delete the old connector in your AI app, add the new one and test it. This takes about a minute and is expected.
+- It needs Android's Accessibility service and a visible, ongoing session, and Android can stop it.
+- Screenshots are allowed per session and need Android 11 or later.
+- Sending, paying, deleting, installing and similar actions ask you on the phone first. The check reads button labels, so it can miss some.
+- Your AI client must support custom remote MCP connectors. Not every plan, app or voice mode does.
+- Not on Google Play, so Android may warn you. Keep Play Protect on.
+
+## Install
+
+1. Download `PhoneUse-<version>.apk` from [Releases](https://github.com/CarlosPeterDev/phone-use/releases) and check its SHA-256 against `SHA256SUMS.txt`.
+2. Set a connection password (8 characters or more).
+3. Turn on screen control in Accessibility settings. If the switch is greyed out: App info, ⋮, **Allow restricted settings**.
+4. Allow notifications, and optionally the battery exemption.
+5. Start a session, copy the address ending in `/mcp`, add it as a custom connector in your AI client and type the password.
+
+Android 10 or later, ARM phones and tablets.
+
+## How it works
+
+```
+AI client ──HTTPS──▶ Cloudflare Quick Tunnel ──▶ cloudflared (bundled)
+                                                     │ 127.0.0.1 only
+                                          OAuth 2.1 + MCP server (:core)
+                                                     │
+                                  Accessibility service · chosen folder
+```
+
+- **Transport:** Streamable HTTP in JSON-only mode (`GET /mcp` is 405), because Quick Tunnels [do not carry SSE](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
+- **Auth:** OAuth 2.1 with dynamic registration and PKCE, approved with your password; or a bearer token for clients that set headers. See the [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
+- **Tools:** `get_screen`, `take_screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `open_app`, `list_apps`, `open_settings`, `get_device_info`, `list_files`, `read_file`, `write_file`, `delete_file`, `report_task_status`, `get_session_log`.
+- **No shell tool**, on purpose.
+- **When a task ends** you get a notification with sound, and optionally a spoken "Task finished".
+
+## Security
+
+The server listens on the phone's loopback address only. Every `/mcp` request needs a token; only digests of OAuth tokens and client secrets are stored; passwords are hashed with PBKDF2. Password fields are never read or typed into, Phone Use's own screens cannot be read or pressed, and requests are rate limited. Anyone who has both your address and your password can control the phone, so treat the password accordingly. Stop ends access at once.
+
+Text read from the screen reaches your AI client, and could try to give it instructions. Watch tasks that touch untrusted content.
+
+## Build
+
+```
+CLOUDFLARED_VERSION=2026.12.2 bash ci/build-cloudflared.sh   # needs Go and the Android NDK
+./gradlew :core:check :app:assembleDebug
+```
+
+Signing: [docs/SIGNING.md](docs/SIGNING.md). Specification: [docs/SPEC.md](docs/SPEC.md). Status: [continue.md](continue.md).
+
+## Contributing
+
+Fork, branch, and open a pull request. Server logic lives in `core/` (plain Kotlin, tested by `core/src/test`); Android code lives in `app/`. Do not add a tool that widens access without an owner-visible control.
+
+MIT licence. Bundles [cloudflared](https://github.com/cloudflare/cloudflared) (Apache-2.0), built from source.

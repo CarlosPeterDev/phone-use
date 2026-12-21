@@ -43,7 +43,7 @@ object Probe {
         val plain = Socket()
         plain.connect(InetSocketAddress(address, 443), 10_000)
         plain.soTimeout = 15_000
-        (SSLSocketFactory.getDefault().createSocket(plain, host, 443, true) as SSLSocket).use { socket ->
+        ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(plain, host, 443, true) as SSLSocket).use { socket ->
             socket.sslParameters = socket.sslParameters.apply { serverNames = listOf(SNIHostName(host)) }
             socket.startHandshake()
             if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, socket.session)) {

@@ -13,12 +13,14 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
- * Requests to the app's own public address. A new tunnel name takes a while to exist, and if Android's
- * resolver is asked too early it remembers "no such host" for a long time, which would also break the
- * password page in this phone's browser. So the name is looked up over DNS-over-HTTPS instead.
+ * Requests to the app's own public address. A new tunnel name takes a while to exist, and a resolver asked
+ * too early can remember "no such host", which would also affect this phone's browser. As a precaution the
+ * name is looked up over DNS-over-HTTPS instead.
  */
 object Probe {
+    /** Null when the name does not exist yet. Falls back to Android only if no DNS-over-HTTPS server can be reached. */
     private fun lookup(host: String): InetAddress? {
+        var answered = false
         for (server in listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve")) {
             val address = runCatching {
                 val c = URL("$server?name=$host&type=A").openConnection() as HttpURLConnection
@@ -26,13 +28,14 @@ object Probe {
                 c.readTimeout = 8_000
                 c.setRequestProperty("Accept", "application/dns-json")
                 val body = try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+                answered = true
                 val answers = Json.obj(body)["Answer"] as? List<*> ?: emptyList<Any>()
                 answers.filterIsInstance<Map<*, *>>().firstOrNull { (it["type"] as? Number)?.toInt() == 1 }
                     ?.let { InetAddress.getByName(it["data"] as String) }
             }.getOrNull()
             if (address != null) return address
         }
-        return null
+        return if (answered) null else InetAddress.getByName(host)
     }
 
     /** The HTTP status of one request to an https address. Throws when it cannot be reached. */

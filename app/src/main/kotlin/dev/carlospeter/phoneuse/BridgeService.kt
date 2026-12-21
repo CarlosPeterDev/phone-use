@@ -105,7 +105,8 @@ class BridgeService : Service() {
             val self = Thread.currentThread()
             var wait = 3_000L
             while (checker === self) {
-                try { Thread.sleep(wait) } catch (e: InterruptedException) { break }
+                // An interrupt means the address changed: check again from the short wait.
+                try { Thread.sleep(wait) } catch (e: InterruptedException) { wait = 3_000L; continue }
                 val url = state.value.url
                 wait = 3_000L
                 if (url != null && Tunnel.reachable(url)) {

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/debug_network">
-        <!-- Lets the emulator test start and approve a task. DUMP is held by adb shell, not by apps. -->
-        <receiver android:name=".TestReceiver" android:exported="true" android:permission="android.permission.DUMP">
-            <intent-filter><action android:name="dev.carlospeter.phoneuse.TEST" /></intent-filter>
-        </receiver>
-    </application>
-</manifest>

@@ -141,15 +141,11 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
     var speech by remember { mutableStateOf(config.speech) }
     var idle by remember { mutableIntStateOf(config.idleSeconds) }
     var updates by remember { mutableStateOf(config.checkUpdates) }
-    var folder by remember(resumes) { mutableStateOf(config.folder) }
+    var full by remember { mutableStateOf(config.fullControl) }
+    var ask by remember { mutableStateOf(config.askFirst) }
+    val storage = remember(resumes) { Storage.allowed(context) }
+    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var saved by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            config.folder = uri.toString()
-            folder = config.folder
-        }
-    }
     Page("Settings") {
         Panel("When a task finishes") {
             Toggle("Sound", "A notification sound. Do Not Disturb silences it.", sound) { sound = it; config.sound = it }
@@ -157,15 +153,24 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             Note("For AI clients that do not report the end: wait ${idle}s after the last action.")
             Slider(idle.toFloat(), { idle = it.toInt() }, onValueChangeFinished = { config.idleSeconds = idle }, valueRange = 5f..120f)
         }
-        Panel("Files folder") {
-            Note(if (folder.isEmpty()) "No folder chosen, so file tools are hidden from the AI." else "Chosen: ${Uri.decode(folder.substringAfterLast('/'))}")
-            Secondary("Choose folder") { pick.launch(null) }
-            if (folder.isNotEmpty()) Secondary("Remove access") {
-                runCatching {
-                    context.contentResolver.releasePersistableUriPermission(Uri.parse(folder), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        Panel("Full control") {
+            Toggle("Full control", "Your files, installing apps, a Linux system that runs commands, and screenshots without asking each session.", full) {
+                full = it; config.fullControl = it
+            }
+            if (full) {
+                Note("Commands in Linux can change or delete files in your storage without asking. Text the AI reads could try to trick it, so watch what it does.", Warn)
+                if (storage) Note("All files access is on.", Good)
+                else Primary("Allow access to all files") {
+                    if (android.os.Build.VERSION.SDK_INT >= 30) context.open(
+                        Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    ) else askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 }
-                config.folder = ""
-                folder = ""
+                Secondary("Allow installing apps") {
+                    context.open(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+                }
+            }
+            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your Allow. It does not cover Linux commands.", ask) {
+                ask = it; config.askFirst = it
             }
         }
         Panel("Connection password") {

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 
 private val good = listOf(
     "An AI client you already use can read your screen and tap, type, swipe and open apps.",
+    "With full control it can also manage your files and use a Linux system.",
     "Free: no domain, account or computer needed. No Termux.",
     "You see when a session runs, can stop it at once, and get a sound when a task finishes."
 )
@@ -16,17 +17,19 @@ private val limits = listOf(
     "The address is not permanent. Every time the tunnel restarts, the MCP URL changes. You then delete the old connector in your AI app, add the new one and test it. It takes about a minute. This is expected, not a bug.",
     "It needs Android's Accessibility service and a visible, ongoing session.",
     "It cannot run forever: Android or your phone's battery manager can stop it.",
-    "Screenshots must be allowed again for every session.",
+    "Screenshots must be allowed again for every session, unless full control is on.",
+    "Without root it cannot reach other apps' private data or change protected system parts.",
     "Actions such as send, pay, delete or install ask you on the phone first. The check reads button labels and can miss some, so watch important tasks.",
     "It is distributed outside Google Play, so Android may warn you while installing. Keep Play Protect on."
 )
 
 private val tools = listOf(
-    "get_screen" to "reads what is visible", "take_screenshot" to "a picture, only if allowed",
-    "tap, swipe, type_text, press_key" to "act on the screen", "open_app, list_apps, open_settings" to "move around",
-    "list_files, read_file, write_file, delete_file" to "only inside your chosen folder",
-    "get_device_info" to "model, battery, capabilities", "report_task_status" to "tells you the task ended",
-    "get_session_log" to "what just happened"
+    "Screen" to "read it, screenshot, tap, swipe, type, system keys",
+    "Apps" to "list, open, open links and settings pages",
+    "Files (full control)" to "list, search, read, write, move, copy, delete, open",
+    "Install (full control)" to "install or uninstall an app through Android's own screens",
+    "Linux (full control)" to "run commands, add programs, run scripts that drive the phone",
+    "Report" to "tells you the task ended"
 )
 
 @Composable
@@ -72,7 +75,7 @@ internal fun Help(toConnect: () -> Unit) = Page("Help") {
     }
     Panel("Real limitations") { Bullets(limits) }
     Panel("What works well") { Bullets(good) }
-    Panel("What each tool does") { tools.forEach { Note("${it.first} — ${it.second}") } }
+    Panel("What the one \"phone\" tool can do") { tools.forEach { Note("${it.first} — ${it.second}") } }
     Panel("Installing safely") {
         Note("Download only from github.com/CarlosPeterDev/phone-use releases and compare the SHA-256 in SHA256SUMS.txt. Never turn off Play Protect. If it flags the app, report it in the repository's issues.")
     }

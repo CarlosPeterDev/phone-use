@@ -10,8 +10,8 @@ Screenshots are from the app running on an Android 14 emulator.
 
 - **The address is not permanent.** A free Cloudflare Quick Tunnel gets a new hostname whenever it restarts. Delete the old connector in your AI app, add the new one and test it. This takes about a minute and is expected.
 - It needs Android's Accessibility service and a visible, ongoing session, and Android can stop it.
-- Screenshots are allowed per session and need Android 11 or later.
-- Sending, paying, deleting, installing and similar actions ask you on the phone first. The check reads button labels, so it can miss some.
+- Screenshots are allowed per session (always, with full control) and need Android 11 or later.
+- Sending, paying, deleting, installing and similar actions ask you on the phone first (you can switch this off). The check reads button labels, so it can miss some, and it does not cover commands run in Linux.
 - Your AI client must support custom remote MCP connectors. Not every plan, app or voice mode does.
 - Not on Google Play, so Android may warn you. Keep Play Protect on.
 
@@ -32,18 +32,19 @@ AI client ──HTTPS──▶ Cloudflare Quick Tunnel ──▶ cloudflared (bu
                                                      │ 127.0.0.1 only
                                           OAuth 2.1 + MCP server (:core)
                                                      │
-                                  Accessibility service · chosen folder
+                          Accessibility service · storage · Alpine Linux
 ```
 
 - **Transport:** Streamable HTTP in JSON-only mode (`GET /mcp` is 405), because Quick Tunnels [do not carry SSE](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
 - **Auth:** OAuth 2.1 with dynamic registration and PKCE, approved with your password; or a bearer token for clients that set headers. See the [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
-- **Tools:** `get_screen`, `take_screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `open_app`, `list_apps`, `open_settings`, `get_device_info`, `list_files`, `read_file`, `write_file`, `delete_file`, `report_task_status`, `get_session_log`.
-- **No shell tool**, on purpose.
+- **One tool, `phone`,** with an `action` argument, so a client that asks permission per tool asks once: screen reading, screenshots, tap, swipe, type, keys, apps, links, settings pages, and a task report.
+- **Full control** (off by default, one switch): all files (search, read, write, move, copy, delete, open), install or uninstall apps through Android's screens, and an Alpine Linux with your storage at `/sdcard`, where `phone '{"action":"get_screen"}'` drives the phone from scripts.
+- **No root:** other apps' private data and protected system parts stay closed.
 - **When a task ends** you get a notification with sound, and optionally a spoken "Task finished".
 
 ## Security
 
-The server listens on the phone's loopback address only. Every `/mcp` request needs a token; only digests of OAuth tokens and client secrets are stored; passwords are hashed with PBKDF2. Password fields are never read or typed into, Phone Use's own screens cannot be read or pressed, and requests are rate limited. Anyone who has both your address and your password can control the phone, so treat the password accordingly. Stop ends access at once.
+The server listens on the phone's loopback address only. Every `/mcp` request needs a token; only digests of OAuth tokens and client secrets are stored; passwords are hashed with PBKDF2. Screen reading never returns or types into password fields, Phone Use's own screens cannot be read or pressed, and requests are rate limited. Anyone who has both your address and your password can control the phone, so treat the password accordingly. Stop ends access at once.
 
 Text read from the screen reaches your AI client, and could try to give it instructions. Watch tasks that touch untrusted content.
 
@@ -51,6 +52,7 @@ Text read from the screen reaches your AI client, and could try to give it instr
 
 ```
 CLOUDFLARED_VERSION=2026.12.2 bash ci/build-cloudflared.sh   # needs Go and the Android NDK
+python3 ci/fetch-linux.py
 ./gradlew :core:check :app:assembleDebug
 ```
 
@@ -60,4 +62,4 @@ Signing: [docs/SIGNING.md](docs/SIGNING.md). Specification: [docs/SPEC.md](docs/
 
 Fork, branch, and open a pull request. Server logic lives in `core/` (plain Kotlin, tested by `core/src/test`); Android code lives in `app/`. Do not add a tool that widens access without an owner-visible control.
 
-MIT licence. Bundles [cloudflared](https://github.com/cloudflare/cloudflared) (Apache-2.0), built from source.
+MIT licence. Bundled programs and their licences: [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

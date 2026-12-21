@@ -38,6 +38,7 @@ data class Session(
 class BridgeService : Service() {
     private var server: HttpServer? = null
     private var tunnel: Tunnel? = null
+    private var linux: Linux? = null
     @Volatile private var checker: Thread? = null
     private var network: ConnectivityManager.NetworkCallback? = null
     private val app get() = application as App
@@ -76,9 +77,14 @@ class BridgeService : Service() {
 
     private fun start(useTunnel: Boolean) {
         val config = app.config
+        // New every session, and only ever handed to the phone's own Linux.
+        val local = Secrets.token()
+        val system = Linux(this, { state.value.port }, local)
+        linux = system
         val mcp = Mcp(
-            DeviceTools(this).all(), app.oauth, app.tracker,
-            { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log
+            DeviceTools(this, system).all(), app.oauth, app.tracker,
+            { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log,
+            localToken = { local }
         )
         val s = HttpServer(mcp::handle)
         val port = try {
@@ -93,7 +99,6 @@ class BridgeService : Service() {
         server = s
         state.value = Session(running = true, port = port, since = System.currentTimeMillis())
         config.log("Session started on 127.0.0.1:$port")
-        ScreenService.running.value?.showPill()
         watchNetwork()
         if (useTunnel) {
             tunnel = Tunnel(this, port, config::log, ::address) { problem ->
@@ -176,7 +181,7 @@ class BridgeService : Service() {
         server = null
         network?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         app.tracker.stop()
-        ScreenService.running.value?.hidePill()
+        linux?.stopAll()
         state.value = Session()
         if (app.config.wantRunning) {
             getSystemService(NotificationManager::class.java).notify(

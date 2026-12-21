@@ -12,7 +12,11 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.documentfile.provider.DocumentFile
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
 import dev.carlospeter.phoneuse.core.Sensitive
@@ -20,20 +24,17 @@ import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
 import dev.carlospeter.phoneuse.core.Type
 
-/** The device actions offered to the AI. Screen coordinates are always 0 to 1000 in each direction. */
-class DeviceTools(private val context: Context) {
+/** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
+class DeviceTools(private val context: Context, private val linux: Linux) {
     private class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
 
     private var elements = emptyList<Element>()
     private val app get() = context.applicationContext as App
 
     /** Screenshots are off until the owner allows them for the running session. */
-    private fun screenshotsAllowed() = BridgeService.state.value.screenshots
+    private fun screenshotsAllowed() = BridgeService.state.value.screenshots || app.config.fullControl
 
     private fun hasService() = ScreenService.running.value != null
-    private fun folder(): DocumentFile? = app.config.folder.takeIf { it.isNotEmpty() }
-        ?.let { DocumentFile.fromTreeUri(context, Uri.parse(it)) }?.takeIf { it.canRead() }
-
     private fun paused() {
         if (BridgeService.state.value.paused) throw ToolException("paused", "The owner paused the session. Wait and try again later.")
     }
@@ -53,7 +54,9 @@ class DeviceTools(private val context: Context) {
 
     private fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
 
-    private fun ask(s: ScreenService, what: String) {
+    private fun ask(s: ScreenService?, what: String) {
+        if (!app.config.askFirst) return
+        if (s == null) throw ToolException("accessibility_off", "This needs the owner's approval, which needs screen control")
         if (!s.confirm(what)) throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
     }
 
@@ -147,35 +150,55 @@ class DeviceTools(private val context: Context) {
         .map { it.loadLabel(context.packageManager).toString() to it.activityInfo.packageName }
         .filter { it.second != context.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
 
-    /** A path inside the chosen folder, one segment at a time, so nothing can reach outside it. */
-    private fun locate(path: String): DocumentFile {
-        var at = folder() ?: throw ToolException("no_folder", "The owner has not chosen a folder for files")
-        for (part in path.split('/').filter { it.isNotEmpty() && it != "." }) {
-            if (part == "..") throw ToolException("blocked", "Paths cannot leave the chosen folder")
-            at = at.findFile(part) ?: throw ToolException("not_found", "No such file: $path")
-        }
-        return at
+    private fun full() {
+        paused()
+        if (!app.config.fullControl) throw ToolException("full_control_off", "The owner has to switch on Full control in Phone Use settings")
+    }
+
+    /** A file or folder in shared storage, after checking that the owner allows it. */
+    private fun file(path: String, mustExist: Boolean = true): File {
+        full()
+        if (!Storage.allowed(context)) throw ToolException("no_storage", "All files access is off. Use action request_access with access=all_files.")
+        val f = Storage.resolve(path)
+        if (mustExist && !f.exists()) throw ToolException("not_found", "No such file: $path")
+        return f
+    }
+
+    private fun describe(f: File) = if (f.isDirectory) "${f.name}/" else "${f.name} (${f.length()} bytes)"
+
+    private fun shared(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
+
+    private fun screen(): ScreenService = ScreenService.running.value
+        ?: throw ToolException("accessibility_off", "Screen control is off")
+
+    private fun launch(intent: Intent) {
+        // An enabled accessibility service may start activities from the background.
+        screen().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(1200)
     }
 
     private val x = Param("x", Type.INTEGER, "Horizontal position, 0-1000")
     private val y = Param("y", Type.INTEGER, "Vertical position, 0-1000")
-    private val path = Param("path", Type.STRING, "Path inside the owner's chosen folder", required = true)
+    private val path = Param("path", Type.STRING, "File or folder in shared storage, such as Download/a.txt", required = true)
+    private val to = Param("to", Type.STRING, "Destination path", required = true)
 
     fun all(): List<Tool> = listOf(
-        Tool("get_device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
+        Tool("device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
             val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             val (w, h) = screenSize()
             Output(
                 "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, battery $battery%, screen ${w}x$h.\n" +
                     "Screen control: ${if (hasService()) "on" else "off"}. Screenshots: ${if (screenshotsAllowed()) "allowed" else "not allowed"}. " +
-                    "Files folder: ${if (folder() != null) "chosen" else "not chosen"}."
+                    "Full control (files, apps, Linux): ${if (app.config.fullControl) "on" else "off"}. All files access: ${if (Storage.allowed(context)) "on" else "off"}. " +
+                    "Installing apps: ${if (context.packageManager.canRequestPackageInstalls()) "allowed" else "not allowed"}. " +
+                    "Asks before risky actions: ${if (app.config.askFirst) "yes" else "no"}."
             )
         },
-        Tool("list_apps", "Apps that can be opened, as name and package.", available = { true }) {
+        Tool("apps", "Apps that can be opened, as name and package.") {
             paused()
             Output(launchable().joinToString("\n") { "${it.first} — ${it.second}" })
         },
-        Tool("open_app", "Open an app by its name or package.", listOf(Param("app", Type.STRING, "Name or package", required = true)), available = ::hasService) { a ->
+        Tool("open_app", "Open an app by its name or package.", listOf(Param("app", Type.STRING, "Name or package", required = true))) { a ->
             paused()
             val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Screen control is off")
             val wanted = a.string("app").trim()
@@ -190,18 +213,17 @@ class DeviceTools(private val context: Context) {
             Thread.sleep(1200)
             Output("Opened ${match.first}. Call get_screen to see it.")
         },
-        Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.", available = ::hasService) {
+        Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.") {
             Output(readScreen(service()))
         },
-        Tool("take_screenshot", "A picture of the screen. Use only when get_screen is not enough.", timeoutSeconds = 20,
-            available = { hasService() && Build.VERSION.SDK_INT >= 30 }) {
+        Tool("screenshot", "A picture of the screen. Use only when get_screen is not enough.", timeoutSeconds = 20) {
             val s = service()
             if (!screenshotsAllowed()) throw ToolException("screenshots_not_allowed", "Ask the owner to switch on \"Allow screenshots\" on the Phone Use home screen")
             Output("Screenshot of ${appName(front(s))}.", image = s.capture())
         },
         Tool("tap", "Press an element from get_screen (element), or a position (x, y).",
             listOf(Param("element", Type.INTEGER, "Number from get_screen"), x, y, Param("long", Type.BOOLEAN, "Press and hold")),
-            timeoutSeconds = 30, available = ::hasService) { a ->
+            timeoutSeconds = 30) { a ->
             val s = service()
             val long = a.flag("long")
             val id = a.int("element")
@@ -227,7 +249,7 @@ class DeviceTools(private val context: Context) {
             }
         },
         Tool("swipe", "Swipe from one position to another, for scrolling.",
-            listOf("x1", "y1", "x2", "y2").map { Param(it, Type.INTEGER, "0-1000", required = true) }, available = ::hasService) { a ->
+            listOf("x1", "y1", "x2", "y2").map { Param(it, Type.INTEGER, "0-1000", required = true) }) { a ->
             val s = service()
             val (w, h) = screenSize()
             val from = px(a.int("x1")!!, w) to px(a.int("y1")!!, h)
@@ -236,10 +258,10 @@ class DeviceTools(private val context: Context) {
             s.gesture(Path().apply { moveTo(from.first, from.second); lineTo(to.first, to.second) }, 300)
             done(s, "Swiped.")
         },
-        Tool("type_text", "Replace the text of a field. Gives the focused field unless element is set.",
+        Tool("type", "Replace the text of a field. Gives the focused field unless element is set.",
             listOf(Param("text", Type.STRING, "Text to put in the field", required = true), Param("element", Type.INTEGER, "Field number from get_screen"),
                 Param("submit", Type.BOOLEAN, "Press the keyboard's enter or search key after typing")),
-            timeoutSeconds = 30, available = ::hasService) { a ->
+            timeoutSeconds = 30) { a ->
             val s = service()
             val node = a.int("element")?.let { element(it).node }
                 ?: s.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
@@ -257,7 +279,7 @@ class DeviceTools(private val context: Context) {
             }
             done(s, "Typed.")
         },
-        Tool("press_key", "Press a system key.",
+        Tool("key", "Press a system key.",
             listOf(Param("key", Type.STRING, "Which key", required = true, choices = listOf("back", "home", "recents", "notifications"))),
             available = ::hasService) { a ->
             paused()
@@ -271,7 +293,7 @@ class DeviceTools(private val context: Context) {
             if (!s.performGlobalAction(action)) throw ToolException("failed", "Android did not accept the key")
             done(s, "Done.")
         },
-        Tool("open_settings", "Open a page of Android's settings. It only opens the page.",
+        Tool("settings", "Open a page of Android's settings. It only opens the page.",
             listOf(Param("page", Type.STRING, "Which page", required = true, choices = listOf("main", "wifi", "bluetooth", "display", "sound", "apps", "battery"))),
             available = ::hasService) { a ->
             paused()
@@ -288,42 +310,132 @@ class DeviceTools(private val context: Context) {
             s.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             done(s, "Opened.")
         },
-        Tool("list_files", "List a folder inside the owner's chosen folder.", listOf(Param("path", Type.STRING, "Folder, empty for the top")),
-            available = { folder() != null }) { a ->
+        Tool("open_url", "Open a web address or app link.", listOf(Param("url", Type.STRING, "Address with its scheme", required = true))) { a ->
             paused()
-            val items = locate(a.string("path")).listFiles().take(500)
-            Output(items.joinToString("\n") { if (it.isDirectory) "${it.name}/" else "${it.name} (${it.length()} bytes)" }.ifEmpty { "Empty." })
+            val uri = Uri.parse(a.string("url"))
+            if (uri.scheme == null || uri.scheme in listOf("file", "content", "intent", "javascript")) throw ToolException("blocked", "Give a web address or app link")
+            launch(Intent(Intent.ACTION_VIEW, uri))
+            Output("Opened.")
         },
-        Tool("read_file", "Read a text file.", listOf(path), available = { folder() != null }) { a ->
+        Tool("clipboard", "Put text on the clipboard.", listOf(Param("text", Type.STRING, "Text", required = true))) { a ->
             paused()
-            val file = locate(a.string("path"))
-            if (!file.isFile || file.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB can be read")
-            Output(context.contentResolver.openInputStream(file.uri)!!.use { String(it.readBytes()) })
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Phone Use", a.string("text")))
+            Output("Copied.")
         },
-        Tool("write_file", "Create or replace a text file.", listOf(path, Param("content", Type.STRING, "Text", required = true)),
-            timeoutSeconds = 30, available = { folder() != null }) { a ->
-            paused()
-            val parts = a.string("path").split('/').filter { it.isNotEmpty() && it != "." }
-            if (parts.isEmpty() || ".." in parts) throw ToolException("blocked", "Give a path inside the chosen folder")
-            val parent = locate(parts.dropLast(1).joinToString("/"))
-            val existing = parent.findFile(parts.last())
-            if (existing != null) {
-                val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Replacing a file needs the owner's approval, which needs screen control")
-                ask(s, "Replace the file ${a.string("path")}")
-            }
-            val file = existing ?: parent.createFile("application/octet-stream", parts.last())
-                ?: throw ToolException("failed", "Could not create the file")
-            context.contentResolver.openOutputStream(file.uri, "wt")!!.use { it.write(a.string("content").toByteArray()) }
-            Output("Saved.")
+        Tool("wait", "Wait for something to load.", listOf(Param("seconds", Type.INTEGER, "1-15", required = true)), exclusive = false) { a ->
+            Thread.sleep(a.int("seconds")!!.coerceIn(1, 15) * 1000L)
+            Output("Waited.")
         },
-        Tool("delete_file", "Delete a file. The owner must approve on the phone.", listOf(path), timeoutSeconds = 30,
-            available = { folder() != null && hasService() }) { a ->
-            paused()
-            val file = locate(a.string("path"))
-            if (!file.isFile) throw ToolException("blocked", "Only single files can be deleted")
-            ask(ScreenService.running.value!!, "Delete the file ${a.string("path")}")
-            if (!file.delete()) throw ToolException("failed", "Could not delete it")
+        Tool("list_files", "List a folder. Needs full control.", listOf(Param("path", Type.STRING, "Folder, empty for the top"))) { a ->
+            val folder = file(a.string("path"))
+            val items = folder.listFiles()?.sortedBy { it.name.lowercase() } ?: throw ToolException("failed", "Android does not allow listing that folder")
+            Output(items.take(500).joinToString("\n", transform = ::describe).ifEmpty { "Empty." })
+        },
+        Tool("find_files", "Search a folder and its subfolders by name.",
+            listOf(Param("query", Type.STRING, "Part of the name", required = true), Param("path", Type.STRING, "Folder, empty for the top"))) { a ->
+            val from = file(a.string("path"))
+            val found = from.walkTopDown().maxDepth(8).onEnter { !Thread.currentThread().isInterrupted }
+                .filter { it.name.contains(a.string("query"), true) }.take(100).toList()
+            Output(found.joinToString("\n") { it.path + if (it.isDirectory) "/" else "" }.ifEmpty { "Nothing found." })
+        },
+        Tool("read_file", "Read a text file.", listOf(path)) { a ->
+            val f = file(a.string("path"))
+            if (!f.isFile || f.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB. Use action linux for others.")
+            Output(f.readText())
+        },
+        Tool("write_file", "Create, replace or extend a text file; parent folders are made.",
+            listOf(path, Param("content", Type.STRING, "Text", required = true), Param("append", Type.BOOLEAN, "Add to the end")), timeoutSeconds = 30) { a ->
+            val f = file(a.string("path"), mustExist = false)
+            if (f.exists() && !a.flag("append")) ask(ScreenService.running.value, "Replace the file ${f.name}")
+            f.parentFile?.mkdirs()
+            if (a.flag("append")) f.appendText(a.string("content")) else f.writeText(a.string("content"))
+            Output("Saved ${f.path}.")
+        },
+        Tool("make_folder", "Create a folder.", listOf(path)) { a ->
+            val f = file(a.string("path"), mustExist = false)
+            if (!f.isDirectory && !f.mkdirs()) throw ToolException("failed", "Could not create the folder")
+            Output("Created ${f.path}.")
+        },
+        Tool("move", "Move or rename a file or folder.", listOf(path, to), timeoutSeconds = 60) { a ->
+            val from = file(a.string("path"))
+            val target = file(a.string("to"), mustExist = false)
+            if (Storage.isTop(from) || target.path.startsWith(from.path + "/")) throw ToolException("blocked", "That move is not possible")
+            if (target.exists()) throw ToolException("exists", "Something is already at the destination")
+            target.parentFile?.mkdirs()
+            if (!from.renameTo(target)) throw ToolException("failed", "Could not move it. Use copy, then delete.")
+            Output("Moved to ${target.path}.")
+        },
+        Tool("copy", "Copy a file or folder.", listOf(path, to), timeoutSeconds = 90) { a ->
+            val from = file(a.string("path"))
+            val target = file(a.string("to"), mustExist = false)
+            if (target.exists() || target.path.startsWith(from.path + "/")) throw ToolException("exists", "The destination must be new and outside the source")
+            if (!from.copyRecursively(target)) throw ToolException("failed", "Could not copy all of it")
+            Output("Copied to ${target.path}.")
+        },
+        Tool("delete", "Delete a file or folder.", listOf(path), timeoutSeconds = 60) { a ->
+            val f = file(a.string("path"))
+            if (Storage.isTop(f)) throw ToolException("blocked", "The whole storage cannot be deleted")
+            ask(ScreenService.running.value, "Delete ${if (f.isDirectory) "the folder and everything in it: " else "the file "}${f.name}")
+            if (!f.deleteRecursively()) throw ToolException("failed", "Could not delete all of it")
             Output("Deleted.")
+        },
+        Tool("open_file", "Open a file in an app that can show it.", listOf(path), timeoutSeconds = 30) { a ->
+            val f = file(a.string("path"))
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+            launch(Intent(Intent.ACTION_VIEW).setDataAndType(shared(f), type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            Output("Opened. Call get_screen.")
+        },
+        Tool("install_app", "Open Android's installer for an APK file, then press Install with get_screen and tap.", listOf(path), timeoutSeconds = 30) { a ->
+            val f = file(a.string("path"))
+            if (f.extension.lowercase() != "apk") throw ToolException("bad_arguments", "Give an .apk file")
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                throw ToolException("not_allowed", "Installing is not allowed yet. Use action request_access with access=install_apps.")
+            }
+            ask(ScreenService.running.value, "Install the app file ${f.name}")
+            launch(Intent(Intent.ACTION_VIEW).setDataAndType(shared(f), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            Output("The installer is open. Call get_screen and press Install.")
+        },
+        Tool("uninstall_app", "Open Android's uninstall question for an app.", listOf(Param("app", Type.STRING, "Name or package", required = true)), timeoutSeconds = 30) { a ->
+            full()
+            val wanted = a.string("app")
+            val match = launchable().firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }
+                ?: throw ToolException("not_found", "No app called $wanted")
+            ask(ScreenService.running.value, "Uninstall ${match.first}")
+            launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:${match.second}")))
+            Output("Android is asking. Call get_screen and confirm.")
+        },
+        Tool("linux", "Run a shell command in the phone's Alpine Linux (as root inside it). Shared storage is /sdcard. " +
+            "Add tools with apk add (python3, ffmpeg, git, curl, android-tools). Inside it the command " +
+            "phone '{\"action\":\"get_screen\"}' controls the phone, so scripts can automate it. Needs full control.",
+            listOf(Param("command", Type.STRING, "Shell command", required = true), Param("seconds", Type.INTEGER, "Time limit, up to 90"),
+                Param("background", Type.BOOLEAN, "Start and return a job number")),
+            timeoutSeconds = 95, exclusive = false) { a ->
+            full()
+            if (a.flag("background")) Output("Started job ${linux.start(a.string("command"))}. Check it with action job.")
+            else {
+                val (code, text) = linux.run(a.string("command"), (a.int("seconds") ?: 60).coerceIn(1, 90))
+                Output("exit code $code\n$text", isError = code != 0)
+            }
+        },
+        Tool("job", "Output of a background Linux job; stop=true ends it.",
+            listOf(Param("job", Type.INTEGER, "Job number", required = true), Param("stop", Type.BOOLEAN, "End it")), exclusive = false) { a ->
+            full()
+            Output(linux.job(a.int("job")!!, a.flag("stop")))
+        },
+        Tool("request_access", "Open the Android page where a missing permission is switched on.",
+            listOf(Param("access", Type.STRING, "Which one", required = true,
+                choices = listOf("all_files", "install_apps", "notifications", "battery", "developer_options")))) { a ->
+            paused()
+            val pkg = Uri.parse("package:${context.packageName}")
+            launch(when (a.string("access")) {
+                "all_files" -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg)
+                    else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+                "install_apps" -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg)
+                "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                "battery" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+                else -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            })
+            Output("The page is open. Use get_screen and tap, or ask the owner to switch it on.")
         }
     )
 }

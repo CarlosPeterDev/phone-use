@@ -45,7 +45,7 @@ fun main() {
         Tool("hidden", "Unavailable", available = { false }) { Output("no") }
     )
     val static = "static-token"
-    val mcp = Mcp(tools, oauth, tracker, { Secrets.sha256(static) }, { "https://x.trycloudflare.com" }, "2.0.0")
+    val mcp = Mcp(tools, oauth, tracker, { Secrets.sha256(static) }, { "https://x.trycloudflare.com" }, "2.1.0", localToken = { "local-token" })
     val server = HttpServer(mcp::handle)
     val port = server.start(listOf(0))
     val redirect = "https://oauth-redirect.googleusercontent.com/r/x"
@@ -92,28 +92,33 @@ fun main() {
 
     val init = rpc("initialize", """{"protocolVersion":"2025-11-25","clientInfo":{"name":"test"}}""")
     val result = init.json["result"] as Map<String, Any?>
-    check(result["protocolVersion"] == "2025-11-25" && (result["instructions"] as String).contains("report_task_status"), "initialize")
+    check(result["protocolVersion"] == "2025-11-25" && (result["instructions"] as String).contains("action report"), "initialize")
     val session = mapOf("Mcp-Session-Id" to init.headers["mcp-session-id"]!!)
     check(rpc("notifications/initialized", extra = session, rpcId = "").status == 202, "notification")
     val list = rpc("tools/list", extra = session).body
-    check(list.contains("report_task_status") && list.contains("echo") && !list.contains("hidden"), "tool list")
+    val listed = (rpc("tools/list").json["result"] as Map<String, Any?>)["tools"] as List<Map<String, Any?>>
+    check(listed.size == 1 && listed[0]["name"] == "phone", "one tool")
+    check(list.contains("report") && list.contains("echo") && !list.contains("hidden"), "actions listed")
+    check(rpc("tools/list", auth = "local-token").status == 200, "local token")
+    check(send(port, "GET", "/favicon.ico").headers["content-type"] == "image/png", "icon served")
     check(send(port, "GET", "/mcp", mapOf("Authorization" to "Bearer $access")).status == 405, "GET is 405")
     check(rpc("tools/list", auth = "nope").status == 401, "bad token")
     check(rpc("tools/list", auth = static).status == 200, "static token")
     check(rpc("tools/list", extra = mapOf("Origin" to "https://evil.example")).status == 403, "origin")
     check(rpc("tools/list", extra = mapOf("Mcp-Session-Id" to "gone")).status == 404, "unknown session")
 
-    check(rpc("tools/call", """{"name":"echo","arguments":{"text":"hi"}}""", extra = session).body.contains("\"text\":\"hi\""), "call")
-    check(rpc("tools/call", """{"name":"echo","arguments":{}}""").body.contains("-32602"), "missing argument")
-    check(rpc("tools/call", """{"name":"boom"}""").body.contains("accessibility_off"), "typed error")
-    check(rpc("tools/call", """{"name":"slow"}""").body.contains("timeout"), "tool timeout")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo","text":"hi"}}""", extra = session).body.contains("\"text\":\"hi\""), "call")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo"}}""").body.contains("-32602"), "missing argument")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"boom"}}""").body.contains("accessibility_off"), "typed error")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"slow"}}""").body.contains("timeout"), "tool timeout")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"hidden"}}""").body.contains("not_available"), "switched-off action")
     check(announced.isEmpty(), "not finished yet")
-    check(rpc("tools/call", """{"name":"report_task_status","arguments":{"status":"completed","summary":"done"}}""").status == 200, "report")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"report","status":"completed","summary":"done"}}""").status == 200, "report")
     check(announced.size == 1 && announced[0].status == "completed" && announced[0].calls.size == 3, "announced once: ${announced.size}")
     Thread.sleep(1500)
     check(announced.size == 1, "no idle announcement after a report")
 
-    rpc("tools/call", """{"name":"echo","arguments":{"text":"x"}}""")
+    rpc("tools/call", """{"name":"phone","arguments":{"action":"echo","text":"x"}}""")
     Thread.sleep(1800)
     check(announced.size == 2 && announced[1].status == "finished" && !announced[1].reported, "idle fallback")
     tracker.report("completed", "late")
@@ -121,7 +126,7 @@ fun main() {
     check(TaskTracker.decode(TaskTracker.encode(tracker.history())) == tracker.history(), "log round trip")
 
     var limited = false
-    repeat(70) { if (rpc("tools/call", """{"name":"echo","arguments":{"text":"x"}}""").status == 429) limited = true }
+    repeat(320) { if (rpc("tools/call", """{"name":"phone","arguments":{"action":"echo","text":"x"}}""").status == 429) limited = true }
     check(limited, "rate limit")
 
     oauth.revokeAll()

@@ -16,6 +16,7 @@ data class Output(val text: String, val image: String? = null, val isError: Bool
 /** A failure with a short code the client can act on, such as `accessibility_off`. */
 class ToolException(val code: String, message: String) : Exception(message)
 
+/** One action of the single `phone` tool. */
 class Tool(
     val name: String,
     val description: String,
@@ -25,24 +26,10 @@ class Tool(
     val available: () -> Boolean = { true },
     /** Whether a call counts as work for the task-completion timer. */
     val counts: Boolean = true,
+    /** Screen actions run one at a time. Commands do not, so a script may call back into the phone. */
+    val exclusive: Boolean = true,
     val run: (Args) -> Output
 ) {
-    fun schema(): Map<String, Any?> = mapOf(
-        "name" to name,
-        "description" to description,
-        "inputSchema" to mapOf(
-            "type" to "object",
-            "properties" to params.associate { p ->
-                p.name to buildMap<String, Any?> {
-                    put("type", p.type.name.lowercase())
-                    put("description", p.description)
-                    if (p.choices.isNotEmpty()) put("enum", p.choices)
-                }
-            },
-            "required" to params.filter { it.required }.map { it.name }
-        )
-    )
-
     /** Null when [values] match the parameters, else what is wrong. */
     fun check(values: Map<String, Any?>): String? {
         for (p in params) {
@@ -73,4 +60,32 @@ object Sensitive {
 
     fun needsConfirmation(label: String): Boolean =
         english.containsMatchIn(label.replace('_', ' ')) || arabic.any { label.contains(it) }
+}
+
+/**
+ * All actions as one MCP tool, so a client that asks permission for each tool has to ask only once.
+ */
+object Phone {
+    const val NAME = "phone"
+
+    fun schema(actions: List<Tool>): Map<String, Any?> {
+        val properties = LinkedHashMap<String, Any?>()
+        properties["action"] = mapOf("type" to "string", "description" to "What to do", "enum" to actions.map { it.name })
+        for ((name, uses) in actions.flatMap { it.params }.groupBy { it.name }) {
+            properties[name] = buildMap<String, Any?> {
+                put("type", uses.first().type.name.lowercase())
+                put("description", uses.map { it.description }.distinct().joinToString("; "))
+                if (uses.all { it.choices.isNotEmpty() }) put("enum", uses.flatMap { it.choices }.distinct())
+            }
+        }
+        val list = actions.joinToString("\n") { a ->
+            val args = a.params.joinToString(", ") { if (it.required) it.name else "${it.name}?" }
+            "- ${a.name}($args): ${a.description}"
+        }
+        return mapOf(
+            "name" to NAME,
+            "description" to "Control the owner's Android phone. Pick an action and pass its arguments.\n$list",
+            "inputSchema" to mapOf("type" to "object", "properties" to properties, "required" to listOf("action"))
+        )
+    }
 }

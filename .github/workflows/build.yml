@@ -55,6 +55,9 @@ jobs:
         if: steps.cloudflared.outputs.cache-hit != 'true'
         run: bash ci/build-cloudflared.sh
 
+      - name: Fetch the Linux system
+        run: python3 ci/fetch-linux.py
+
       - name: Set up signing
         id: signing
         env:

@@ -42,7 +42,9 @@ class Config(context: Context) {
     var wantRunning by flag("wantRunning")
     var accessibilityWasOn by flag("accessibilityWasOn")
     var idleSeconds by number("idleSeconds", 20)
-    var folder by string("folder")
+    /** Files, installing and the Linux system. Off until the owner switches it on. */
+    var fullControl by flag("fullControl")
+    var askFirst by flag("askFirst", true)
     var oauthState by string("oauth", "{}")
     var taskHistory by string("tasks", "[]")
     var lastUrl by string("lastUrl")

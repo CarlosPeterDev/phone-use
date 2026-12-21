@@ -71,7 +71,8 @@ internal class Capabilities(context: Context) {
     val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
     val battery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
     val password = App.instance.config.passwordHash != null
-    val folder = App.instance.config.folder.isNotEmpty()
+    val full = App.instance.config.fullControl
+    val storage = Storage.allowed(context)
 }
 
 internal fun Context.open(intent: Intent) {
@@ -166,12 +167,17 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
             }
             Secondary("Open App info") { context.details() }
         }
+        if (!can.full || !can.storage) Panel("Full control  (optional)") {
+            Note("Let the AI work with your files, install apps and use a Linux system. You switch it on in Settings.")
+            Secondary("Open Settings") { go("settings") }
+        }
         Panel("What the AI can do here") {
             fun line(on: Boolean, text: String) = (if (on) "✓  " else "—  ") + text
             Note(line(can.accessibility, "Read the screen, tap, swipe, type, open apps"))
             Note(line(can.accessibility && Build.VERSION.SDK_INT >= 30, "Screenshots, when you allow them for a session"))
-            Note(line(can.folder, "Files, only in a folder you choose (Settings)"))
-            Note("It asks you on screen before sending, paying, deleting, installing and similar actions. That check reads button labels, so it can miss some. Watch important tasks.")
+            Note(line(can.full && can.storage, "Organise and edit your files"))
+            Note(line(can.full, "Run commands in its own Linux, install apps"))
+            Note(if (App.instance.config.askFirst) "It asks you on screen before sending, paying, deleting, installing and similar actions. That check reads button labels and cannot see inside Linux commands, so watch important tasks." else "Asking before risky actions is switched off.")
         }
         Panel("Without an AI") {
             Note("Controls you can use yourself to check that screen control works.")

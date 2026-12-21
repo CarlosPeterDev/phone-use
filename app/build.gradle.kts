@@ -5,7 +5,7 @@ plugins {
 }
 
 // Releases take their version from the tag: vMAJOR.MINOR.PATCH.
-val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.0.0"
+val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.1.0"
 val (major, minor, patch) = version.substringBefore('-').split('.').map { it.toInt() }
 check(minor < 1000 && patch < 1000) { "Minor and patch versions must be below 1000" }
 val officialCert = rootProject.file("signing/official-cert-sha256.txt").readText().trim()
@@ -62,5 +62,4 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
 }

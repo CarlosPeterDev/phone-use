@@ -27,7 +27,6 @@ import java.util.concurrent.TimeUnit
 /** The accessibility service the owner turns on. It has no event handling and only acts when a tool asks. */
 class ScreenService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
-    private var pill: View? = null
     private var dialog: View? = null
 
     override fun onServiceConnected() {
@@ -35,7 +34,6 @@ class ScreenService : AccessibilityService() {
         val app = application as App
         app.config.accessibilityWasOn = true
         app.config.log("Screen control connected")
-        if (BridgeService.state.value.running) showPill()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -105,22 +103,8 @@ class ScreenService : AccessibilityService() {
 
     private val windows_ get() = getSystemService(WindowManager::class.java)
 
-    /** The visible sign that a session is running, with an immediate Stop. */
-    fun showPill() = main.post {
-        if (pill != null || running.value !== this) return@post
-        val view = button("● Phone Use — Stop", Color.argb(230, 190, 50, 70)) { BridgeService.stop(this, "Stopped from the screen button") }
-        view.textSize = 13f
-        view.setPadding(dp(12), dp(6), dp(12), dp(6))
-        runCatching { windows_.addView(view, window(Gravity.TOP or Gravity.END, dp(36), WindowManager.LayoutParams.WRAP_CONTENT)); pill = view }
-    }.let {}
-
-    fun hidePill() = main.post {
-        pill?.let { runCatching { windows_.removeView(it) } }
-        pill = null
-    }.let {}
-
-    /** True when a pixel lies on one of Phone Use's own overlays, which the AI must never press. */
-    fun onOverlay(x: Int, y: Int): Boolean = listOfNotNull(pill, dialog).any { v ->
+    /** True when a pixel lies on the approval dialog, which the AI must never press. */
+    fun onOverlay(x: Int, y: Int): Boolean = listOfNotNull(dialog).any { v ->
         val at = IntArray(2).also(v::getLocationOnScreen)
         Rect(at[0], at[1], at[0] + v.width, at[1] + v.height).contains(x, y)
     }
@@ -156,9 +140,7 @@ class ScreenService : AccessibilityService() {
     }
 
     private fun remove() {
-        pill?.let { runCatching { windows_.removeView(it) } }
         dialog?.let { runCatching { windows_.removeView(it) } }
-        pill = null
         dialog = null
     }
 

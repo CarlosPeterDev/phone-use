@@ -97,7 +97,7 @@ class Client:
         return http(self.base + "/mcp", {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}, self.headers)
 
     def call(self, name, **arguments):
-        _, _, body = self.raw("tools/call", {"name": name, "arguments": arguments})
+        _, _, body = self.raw("tools/call", {"name": "phone", "arguments": {"action": name, **arguments}})
         result = json.loads(body).get("result")
         if result is None:
             return True, body, None
@@ -137,7 +137,46 @@ def approval(mcp):
             check(not err, "Allow lets the press through", text[:60])
         else:
             check(err and "denied" in text, "an unanswered request is denied", text[:60])
-    mcp.call("press_key", key="home")
+    mcp.call("key", key="home")
+
+
+def full_control(mcp, apk):
+    err, text, _ = mcp.call("linux", command="id")
+    check(err and "full_control_off" in text, "Linux is off until full control is on", text[:60])
+    adb("shell", "appops", "set", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
+    adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
+    send("--es full yes")
+    time.sleep(3)
+    check(not mcp.call("write_file", path="Download/pu/a.txt", content="hello")[0], "write a file")
+    check(not mcp.call("move", path="Download/pu/a.txt", to="Download/pu/sorted/b.txt")[0], "move into a new folder")
+    check(mcp.call("read_file", path="/sdcard/Download/pu/sorted/b.txt")[1] == "hello", "read it back")
+    check("sorted/" in mcp.call("list_files", path="Download/pu")[1], "list")
+    check(mcp.call("read_file", path="../../data/data")[0], "cannot leave shared storage")
+    err, text, _ = mcp.call("linux", command="cat /etc/alpine-release; uname -m; cat /sdcard/Download/pu/sorted/b.txt")
+    check(not err and "hello" in text, "Linux runs and sees phone storage", text[:100].replace("\n", " "))
+    err, text, _ = mcp.call("linux", command="ls /data/data/" + PKG + "/shared_prefs 2>&1")
+    check(err, "Linux cannot see the app's private files", text[:80].replace("\n", " "))
+    err, text, _ = mcp.call("linux", command="apk add --no-cache python3 >/dev/null && python3 -c 'print(6*7)'", seconds=90)
+    check(not err and "42" in text, "Linux installs a program and runs it", text[:100].replace("\n", " "))
+    err, text, _ = mcp.call("linux", command="phone '{\"action\":\"device_info\"}'")
+    check(not err and "Android" in text, "a Linux script controls the phone", text[:100].replace("\n", " "))
+    err, text, _ = mcp.call("linux", command="sleep 30", background=True)
+    check(not err and "Started job" in text, "background job", text[:60])
+    check("ended" in mcp.call("job", job=1, stop=True)[1], "stop the job")
+    adb("push", "dist/" + apk, "/sdcard/Download/pu/app.apk")
+    out = []
+    t = threading.Thread(target=lambda: out.append(mcp.call("install_app", path="Download/pu/app.apk")))
+    t.start()
+    time.sleep(4)
+    where = find_colour((90, 105, 230))
+    if where:
+        adb("shell", "input", "tap", str(where[0]), str(where[1]))
+    t.join(60)
+    time.sleep(3)
+    shot("installer", wait=0)
+    check(where is not None and not out[0][0] and "packageinstaller" in adb("shell", "dumpsys", "window"), "the installer opens after Allow", out[0][1][:60])
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    mcp.call("key", key="home")
 
 
 def main():
@@ -183,7 +222,7 @@ def main():
     token = link(local)
     mcp = Client(local, token)
     names = [t["name"] for t in json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"]]
-    check({"get_screen", "tap", "open_app", "report_task_status"} <= set(names), "tools listed", str(len(names)))
+    check(names == ["phone"], "a single tool", str(names))
 
     shot("home", "home")
     err, text, _ = mcp.call("get_screen")
@@ -195,23 +234,24 @@ def main():
     check(not err and "com.android.settings" in text, "get_screen reads Settings", text[:80].replace("\n", " "))
     open("out/screen.txt", "w").write(text)
     check(not mcp.call("swipe", x1=500, y1=800, x2=500, y2=300)[0], "swipe")
-    err, text, _ = mcp.call("take_screenshot")
+    err, text, _ = mcp.call("screenshot")
     check(err and "screenshots_not_allowed" in text, "screenshot refused without consent")
     send("--es screenshots yes")
     time.sleep(2)
-    err, text, image = mcp.call("take_screenshot")
+    err, text, image = mcp.call("screenshot")
     check(not err and bool(image), "screenshot after consent", text[:80])
     if image:
         open("out/screenshots/ai-view.jpg", "wb").write(base64.b64decode(image))
-    check(not mcp.call("press_key", key="home")[0], "press_key home")
-    check(not mcp.call("report_task_status", status="completed", summary="Opened Settings and scrolled")[0], "report_task_status")
+    check(not mcp.call("key", key="home")[0], "press_key home")
+    check(not mcp.call("report", status="completed", summary="Opened Settings and scrolled")[0], "report_task_status")
     time.sleep(2)
     adb("shell", "cmd", "statusbar", "expand-notifications")
     shot("notification")
     adb("shell", "cmd", "statusbar", "collapse")
     check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "completion notification posted")
     approval(mcp)
-    mcp.call("get_device_info")
+    full_control(mcp, apk)
+    mcp.call("device_info")
     time.sleep(26)
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
     shot("activity", "activity")
@@ -232,7 +272,7 @@ def main():
         check(ok, "public address answers /health through Cloudflare")
         if ok:
             remote = Client(public, link(public))
-            err, text, _ = remote.call("get_device_info")
+            err, text, _ = remote.call("device_info")
             check(not err, "tool call through the tunnel", text[:80].replace("\n", " "))
     for _ in range(20):
         if status().get("reached") == "true":

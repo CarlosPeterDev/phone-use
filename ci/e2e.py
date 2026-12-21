@@ -234,6 +234,10 @@ def main():
             remote = Client(public, link(public))
             err, text, _ = remote.call("get_device_info")
             check(not err, "tool call through the tunnel", text[:80].replace("\n", " "))
+    for _ in range(20):
+        if status().get("reached") == "true":
+            break
+        time.sleep(5)
     check(status().get("reached") == "true", "the app's own check reached its public address")
     send("--es session stop")
     time.sleep(3)

@@ -22,8 +22,6 @@ import dev.carlospeter.phoneuse.core.Update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.DateFormat
 import java.util.Date
 
@@ -32,18 +30,12 @@ private fun Context.copy(label: String, text: String) =
 
 /** A real request through the public address, the same way an AI client would make it. */
 private fun test(url: String): String = runCatching {
-    val c = URL("$url/mcp").openConnection() as HttpURLConnection
-    c.connectTimeout = 15_000
-    c.readTimeout = 15_000
-    c.requestMethod = "POST"
-    c.doOutput = true
-    c.setRequestProperty("Authorization", "Bearer ${App.instance.config.token}")
-    c.setRequestProperty("Content-Type", "application/json")
-    c.setRequestProperty("Accept", "application/json, text/event-stream")
-    c.outputStream.use {
-        it.write("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"In-app test"}}}""".toByteArray())
-    }
-    if (c.responseCode == 200) "Passed: the server answered through the public address." else "Failed: the address answered ${c.responseCode}."
+    val code = Probe.status(
+        "$url/mcp", "POST",
+        mapOf("Authorization" to "Bearer ${App.instance.config.token}", "Content-Type" to "application/json", "Accept" to "application/json, text/event-stream"),
+        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"In-app test"}}}"""
+    )
+    if (code == 200) "Passed: the server answered through the public address." else "Failed: the address answered $code."
 }.getOrElse { "Failed: ${it.message}. A brand-new address can take a minute; try again." }
 
 @Composable

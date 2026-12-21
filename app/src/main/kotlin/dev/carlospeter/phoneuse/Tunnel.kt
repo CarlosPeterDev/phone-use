@@ -2,8 +2,6 @@ package dev.carlospeter.phoneuse
 
 import android.content.Context
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.concurrent.thread
 
 /**
@@ -37,7 +35,7 @@ class Tunnel(
                 val connected = try {
                     run(protocol)
                 } catch (e: Exception) {
-                    log("Tunnel error: ${e.message}")
+                    if (!stopped) log("Tunnel error: ${e.message}")
                     false
                 }
                 onUrl(null)
@@ -101,11 +99,6 @@ class Tunnel(
         private val address = Regex("https://(?!api\\.)[a-z0-9-]+\\.trycloudflare\\.com")
 
         /** True when the public address answers. Call from a background thread. */
-        fun reachable(url: String): Boolean = runCatching {
-            val c = URL("$url/health").openConnection() as HttpURLConnection
-            c.connectTimeout = 10_000
-            c.readTimeout = 10_000
-            try { c.responseCode == 200 } finally { c.disconnect() }
-        }.getOrDefault(false)
+        fun reachable(url: String): Boolean = runCatching { Probe.status("$url/health") == 200 }.getOrDefault(false)
     }
 }

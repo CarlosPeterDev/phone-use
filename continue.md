@@ -1,9 +1,9 @@
 # Engineering handoff (2026-12-22)
 
 ## State
-- 2.1.0 (single `phone` tool, full control) passed its tests but was not published on its own; it ships inside 2.2.0.
-- `main`: 2.2.0 work (33 more actions, lock/unlock, lock recovery test). See CHANGELOG.
+- 2.3.0: approvals with Always allow, guides for Claude, ChatGPT and Gemini, when a new connector is needed, tutorials.
 - `legacy-backup` (ef3123b) holds the earlier app and must never be changed.
+- README design is the owner's; edit sections, do not rewrite it.
 
 ## Layout
 - `core/`: HTTP, OAuth, MCP (`Mcp.kt`), actions, lock waiting (`LockGate.kt`), task tracking. Tests: `./gradlew :core:check`.
@@ -14,7 +14,7 @@
 See `result.txt` on each evidence branch for what passed on which Android version.
 
 ## Not tested
-A physical phone; a real Gemini session with the new actions; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;
+A physical phone; a real Gemini session with the new actions; Claude or ChatGPT accounts; tunnel behaviour on internet loss; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;
 updater install; restart after process death.
 
 ## Differences from docs/SPEC.md

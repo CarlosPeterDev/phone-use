@@ -1,7 +1,7 @@
 # Engineering handoff (2026-12-22)
 
 ## State
-- `v2.1.0`: single `phone` tool, full control (files, apps, Linux). Published as Latest.
+- 2.1.0 (single `phone` tool, full control) passed its tests but was not published on its own; it ships inside 2.2.0.
 - `main`: 2.2.0 work (33 more actions, lock/unlock, lock recovery test). See CHANGELOG.
 - `legacy-backup` (ef3123b) holds the earlier app and must never be changed.
 

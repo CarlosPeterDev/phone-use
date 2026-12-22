@@ -166,7 +166,8 @@ def full_control(mcp, apk):
     check(not err and "Android" in text, "a Linux script controls the phone", text[:100].replace("\n", " "))
     err, text, _ = mcp.call("linux", command="sleep 30", background=True)
     check(not err and "Started job" in text, "background job", text[:60])
-    check("ended" in mcp.call("job", job=1, stop=True)[1], "stop the job")
+    text = mcp.call("job", job=1, stop=True)[1]
+    check("ended" in text, "stop the job", text[:80].replace("\n", " "))
     adb("push", "dist/" + apk, "/sdcard/Download/pu/app.apk")
     out = []
     t = threading.Thread(target=lambda: out.append(mcp.call("install_app", path="Download/pu/app.apk")))
@@ -207,6 +208,9 @@ def element_of(screen, pattern):
 
 def more_actions(mcp):
     send("--es ask no")
+    # Earlier checks leave Settings on its search page; start it afresh.
+    for package in ("com.android.settings", "com.google.android.settings.intelligence", "com.android.settings.intelligence"):
+        adb("shell", "am", "force-stop", package)
     mcp.call("press_key", key="home")
     for action, arguments in (
         ("double_tap", {"x": 500, "y": 450}), ("long_press", {"x": 500, "y": 450}),
@@ -225,8 +229,14 @@ def more_actions(mcp):
     if search:
         mcp.call("tap", element=search)
         time.sleep(3)
-    field = element_of(mcp.call("get_screen")[1], "editable")
-    check(field is not None, "a text field to type in")
+    screen = mcp.call("get_screen")[1]
+    field = element_of(screen, "editable")
+    if not field:
+        adb("shell", "am", "start", "-a", "android.settings.APP_SEARCH_SETTINGS")
+        time.sleep(3)
+        screen = mcp.call("get_screen")[1]
+        field = element_of(screen, "editable")
+    check(field is not None, "a text field to type in", "" if field else screen[:400].replace("\n", " | "))
     if field:
         has(mcp, "type", "type", element=field, text="batt")
         mcp.call("get_screen")
@@ -268,8 +278,13 @@ def more_actions(mcp):
     adb("shell", "cmd", "notification", "allow_listener", PKG + "/dev.carlospeter.phoneuse.PhoneNotifications")
     adb("shell", "cmd notification post -t 'E2E title' e2e 'Your code is 482913'")
     time.sleep(3)
-    text = has(mcp, "get_notifications", "get_notifications", "E2E title")
+    # Android 15 itself withholds notifications that carry codes from apps like this one.
+    text = has(mcp, "get_notifications", "get_notifications", "Shell" if API >= 35 else "E2E title")
     check("482913" not in text, "one-time codes are hidden")
+    if API >= 35:
+        adb("shell", "cmd notification post -t 'E2E title' plain 'Nothing secret here'")
+        time.sleep(3)
+        text = has(mcp, "get_notifications (ordinary)", "get_notifications", "E2E title")
     number = re.search(r"^(\d+)\.[^\n]*E2E title", text, re.M)
     if number:
         has(mcp, "notification_action dismiss", "notification_action", "Done", id=int(number.group(1)), op="dismiss")
@@ -282,6 +297,8 @@ def more_actions(mcp):
 
 
 def locking(mcp):
+    for package in ("com.android.settings", "com.google.android.settings.intelligence", "com.android.settings.intelligence"):
+        adb("shell", "am", "force-stop", package)
     adb("shell", "locksettings", "set-pin", "1234")
     mcp.call("press_key", key="home")
     has(mcp, "lock_device", "lock_device", "Locked", )

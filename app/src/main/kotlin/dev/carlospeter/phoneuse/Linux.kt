@@ -113,7 +113,8 @@ class Linux(private val context: Context, private val port: () -> Int, private v
 
     fun job(id: Int, stop: Boolean): String {
         val (process, log) = jobs[id] ?: throw ToolException("not_found", "No job $id in this session")
-        if (stop) process.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+        // A slow phone can take a while to end every traced process.
+        if (stop) process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
         val text = if (!log.exists()) "" else java.io.RandomAccessFile(log, "r").use {
             it.seek(maxOf(0, it.length() - 20_000))
             ByteArray((it.length() - it.filePointer).toInt()).also(it::readFully).let(::String)

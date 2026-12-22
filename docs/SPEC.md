@@ -744,5 +744,6 @@ Keyguard or biometrics.
 **Lock recovery test:** Settings, Lock recovery, Test Lock Recovery: the owner locks and unlocks by hand and a held test
 task must resume.
 
-**Other limits:** notifications need Android's Notification access and one-time codes are hidden; brightness needs
+**Other limits:** notifications need Android's Notification access and one-time codes are hidden (Android 15 also
+withholds such notifications itself); brightness needs
 "Modify system settings"; Android normally refuses clipboard reads to apps that are not in front.

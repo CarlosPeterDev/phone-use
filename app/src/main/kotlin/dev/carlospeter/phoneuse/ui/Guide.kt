@@ -18,8 +18,9 @@ private val limits = listOf(
     "It needs Android's Accessibility service and a visible, ongoing session.",
     "It cannot run forever: Android or your phone's battery manager can stop it.",
     "Screenshots must be allowed again for every session, unless full control is on.",
+    "Google currently offers custom connectors in Gemini only to personal accounts, age 18+, in the US.",
     "Without root it cannot reach other apps' private data or change protected system parts.",
-    "Actions such as send, pay, delete or install ask you on the phone first. The check reads button labels and can miss some, so watch important tasks.",
+    "Actions such as send, pay, delete or install ask you on the phone first, unless you chose Always allow. The check reads button labels and can miss some, so watch important tasks.",
     "It is distributed outside Google Play, so Android may warn you while installing. Keep Play Protect on."
 )
 

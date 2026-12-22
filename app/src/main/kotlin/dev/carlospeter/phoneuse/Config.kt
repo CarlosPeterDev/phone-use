@@ -45,6 +45,19 @@ class Config(context: Context) {
     /** Files, installing and the Linux system. Off until the owner switches it on. */
     var fullControl by flag("fullControl")
     var askFirst by flag("askFirst", true)
+    /** Kinds of risky action the owner chose "Always allow" for, as id and title. */
+    val alwaysAllowed: Map<String, String>
+        get() = prefs.getStringSet("always", emptySet())!!.associate { it.substringBefore('\t') to it.substringAfter('\t') }
+
+    @Synchronized
+    fun alwaysAllow(id: String, title: String) = saveAllowed(alwaysAllowed + (id to title))
+
+    @Synchronized
+    fun askAgain(id: String?) = saveAllowed(if (id == null) emptyMap() else alwaysAllowed - id)
+
+    private fun saveAllowed(rules: Map<String, String>) =
+        prefs.edit().putStringSet("always", rules.map { "${it.key}\t${it.value}" }.toSet()).apply()
+
     var oauthState by string("oauth", "{}")
     var taskHistory by string("tasks", "[]")
     var lastUrl by string("lastUrl")

@@ -1,0 +1,96 @@
+package dev.carlospeter.phoneuse.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import dev.carlospeter.phoneuse.R
+
+/** One step: what to do, and a picture of it when there is one. */
+private class Step(val text: String, val picture: Int? = null)
+
+private class Tutorial(val id: String, val title: String, val about: String, val steps: List<Step>)
+
+private val tutorials = listOf(
+    Tutorial("start", "1. First setup", "Password, screen control, first session", listOf(
+        Step("On Home, set a connection password of 8 characters or more. The eye shows what you typed."),
+        Step("Tap Open Accessibility settings and choose Phone Use. It may be under \"Downloaded apps\" or \"Installed apps\".", R.drawable.tut_accessibility),
+        Step("Switch it on.", R.drawable.tut_switch),
+        Step("Read Android's warning and allow it. If the switch is greyed out: App info, ⋮, Allow restricted settings, then try again.", R.drawable.tut_confirm),
+        Step("Allow notifications, then tap Start session.", R.drawable.tut_home)
+    )),
+    Tutorial("gemini", "2. Connect Gemini", "Add Phone Use as a custom app", listOf(
+        Step("Check Google's rules first: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
+        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Tap Open Gemini connectors. Your address is copied and Connected Apps opens in the browser. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
+        Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. On a phone you may need \"Desktop site\"."),
+        Step("On the Phone Use page that opens, type your connection password and tap Allow.", R.drawable.tut_password),
+        Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\""),
+        Step("After you stop a session the address changes: delete the old custom app and add the new address.")
+    )),
+    Tutorial("approve", "3. Allow, Always allow, Deny", "You stay in charge", listOf(
+        Step("Before sending, paying, deleting, installing and the like, a card appears. No answer in 15 seconds means no.", R.drawable.tut_approval),
+        Step("Allow once: only this time. Always allow: do not ask again for that kind of action. Deny: stop."),
+        Step("Change your mind in Settings, Approvals: tap Ask again next to any item.", R.drawable.tut_settings),
+        Step("The check reads button labels, so it can miss some, and commands in Linux are not asked about. Watch important tasks.")
+    )),
+    Tutorial("full", "4. Files, apps and Linux", "Full control, only if you want it", listOf(
+        Step("In Settings switch on Full control."),
+        Step("Under Permissions allow All files.", R.drawable.tut_files),
+        Step("Ask things like \"Sort my Download folder by file type\" or \"Find the biggest files on my phone\"."),
+        Step("The AI also has its own Alpine Linux that sees your files at /sdcard: \"Use Linux to zip my DCIM folder\"."),
+        Step("Keep a backup of anything you cannot lose.")
+    )),
+    Tutorial("notify", "5. Notifications, sound and brightness", "Extra permissions", listOf(
+        Step("In Settings, Permissions, allow Notification access so the AI can read and answer notifications.", R.drawable.tut_notifications),
+        Step("Allow Change brightness if you want the AI to set it. Volume needs nothing."),
+        Step("Ask: \"Read my new notifications and tell me what matters.\" One-time codes are hidden.")
+    )),
+    Tutorial("lock", "6. Locked phone", "Unlock yourself, then it continues", listOf(
+        Step("If the AI needs the screen while the phone is locked, you get an \"Unlock your phone\" notification."),
+        Step("Unlock as usual. Phone Use never sees or types your PIN. Then the held action runs."),
+        Step("Try it in Settings, Lock recovery.", R.drawable.tut_lock)
+    )),
+    Tutorial("help", "7. When something fails", "Quick fixes", listOf(
+        Step("Connector stopped working: the address changed. Delete it and add the new one."),
+        Step("\"Screen control is off\": Android switched Accessibility off. Turn it on again."),
+        Step("Session stops by itself: set Phone Use to unrestricted battery use."),
+        Step("To see what happened, open Activity and Diagnostics.", R.drawable.tut_activity),
+        Step("Updates: Settings, Update center. Releases are on github.com/CarlosPeterDev/phone-use.")
+    ))
+)
+
+@Composable
+internal fun Tutorials(go: (String) -> Unit) = Page("Tutorials") {
+    tutorials.forEach { t ->
+        Panel(t.title) {
+            Note(t.about)
+            Secondary("Open") { go("guide:${t.id}") }
+        }
+    }
+    Note("Pictures are from an Android 14 test device. Your phone may look a little different.")
+}
+
+@Composable
+internal fun TutorialScreen(id: String, go: (String) -> Unit) {
+    val context = LocalContext.current
+    val t = tutorials.firstOrNull { it.id == id } ?: tutorials.first()
+    Page(t.title.substringAfter(". ")) {
+        t.steps.forEachIndexed { i, step ->
+            Panel("Step ${i + 1}") {
+                Text(step.text)
+                step.picture?.let {
+                    Image(painterResource(it), null, Modifier.fillMaxWidth().heightIn(max = 440.dp), contentScale = ContentScale.Fit)
+                }
+            }
+        }
+        if (t.id == "gemini") Primary("Open Gemini connectors") { context.browse(GEMINI_CONNECTORS) }
+        Secondary("All tutorials") { go("tutorials") }
+    }
+}

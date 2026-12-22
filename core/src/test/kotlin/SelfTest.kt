@@ -65,6 +65,10 @@ fun main() {
     val verifier = Secrets.token(48)
     val consent = send(port, "GET", "/authorize?response_type=code&client_id=$id&redirect_uri=${enc(redirect)}&code_challenge=${Secrets.challenge(verifier)}&code_challenge_method=S256&state=abc")
     check(consent.status == 200 && consent.headers["content-security-policy"]!!.contains("form-action https:"), "consent page")
+    val script = consent.body.substringAfter("<script>").substringBefore("</script>")
+    val hash = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(script.toByteArray()))
+    check(consent.headers["content-security-policy"]!!.contains("script-src 'sha256-$hash'") && consent.body.contains("id=eye"), "show-password button")
+    System.getenv("CONSENT_OUT")?.let { java.io.File(it).writeText(consent.body) }
     val req = Regex("name=req value=\"([^\"]+)\"").find(consent.body)!!.groupValues[1]
     val csrf = Regex("name=csrf value=\"([^\"]+)\"").find(consent.body)!!.groupValues[1]
     check(send(port, "POST", "/authorize", body = "req=$req&csrf=$csrf&password=wrong").status == 401, "wrong password")

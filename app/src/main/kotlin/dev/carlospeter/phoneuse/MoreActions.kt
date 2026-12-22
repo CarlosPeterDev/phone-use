@@ -355,7 +355,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         timeoutSeconds = 30) { a ->
         paused()
         Output(PhoneNotifications.act(context, a.int("id")!!, a.string("op"), a.string("button"), a.string("text"),
-            ask = { ask(ScreenService.running.value, it) }, sensitive = Sensitive::needsConfirmation))
+            ask = { what, rule, title -> ask(ScreenService.running.value, what, rule, title) }, sensitive = Sensitive::needsConfirmation))
     },
     Tool("get_clipboard", "Read the clipboard. Android usually allows this only to the app in front.") {
         paused()
@@ -381,7 +381,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         if (a.string("text").isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, a.string("text"))
         val target = a.string("app").takeIf { it.isNotEmpty() }?.let { find(it) }
         if (target != null) send.setPackage(target.second)
-        ask(ScreenService.running.value, "Share ${a.string("path").ifEmpty { "some text" }} with ${target?.first ?: "an app you pick"}")
+        ask(ScreenService.running.value, "Share ${a.string("path").ifEmpty { "some text" }} with ${target?.first ?: "an app you pick"}", "share", "sharing text and files")
         launch(if (target != null) send else Intent.createChooser(send, null))
         Output("The share screen is open. Call get_screen to finish.")
     },

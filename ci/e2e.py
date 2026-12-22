@@ -73,6 +73,7 @@ def link(base):
     query = urllib.parse.urlencode({"response_type": "code", "client_id": client["client_id"], "redirect_uri": redirect,
                                     "code_challenge": challenge, "code_challenge_method": "S256", "state": "s1"})
     code, _, page = http(base + "/authorize?" + query)
+    open("out/consent.html", "w").write(page)
     req = re.search(r'name=req value="([^"]+)"', page).group(1)
     csrf = re.search(r'name=csrf value="([^"]+)"', page).group(1)
     code, headers, _ = http(base + "/authorize", {"req": req, "csrf": csrf, "password": PASSWORD}, form=True)
@@ -114,6 +115,38 @@ def find_colour(rgb):
     return (sum(p[0] for p in hits) // len(hits), sum(p[1] for p in hits) // len(hits)) if len(hits) > 50 else None
 
 
+def ui_tap(text):
+    """Taps the first control showing [text]. Only used before screen control is on, because uiautomator replaces services."""
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    xml = adb("shell", "cat", "/sdcard/ui.xml")
+    found = re.search(r'(?:text|content-desc)="' + text + r'"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if not found:
+        return False
+    x1, y1, x2, y2 = map(int, found.groups())
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(2.5)
+    return True
+
+
+def system_page(name, action, *extra):
+    adb("shell", "am", "force-stop", "com.android.settings")
+    adb("shell", "am", "start", "-a", action, *extra)
+    shot("tut_" + name, wait=4)
+
+
+def tutorial_pictures():
+    """Android's own pages that the in-app tutorials show."""
+    system_page("accessibility", "android.settings.ACCESSIBILITY_SETTINGS")
+    if ui_tap("Phone Use"):
+        shot("tut_switch", wait=1)
+        if ui_tap("Use Phone Use"):
+            shot("tut_confirm", wait=1)
+    system_page("files", "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", "-d", "package:" + PKG)
+    system_page("notifications", "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+    adb("shell", "am", "force-stop", "com.android.settings")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+
+
 def approval(mcp):
     """A press inside system settings must wait for the owner: unanswered means no, Allow lets it through."""
     mcp.call("open_app", app="Settings")
@@ -137,6 +170,37 @@ def approval(mcp):
             check(not err, "Allow lets the press through", text[:60])
         else:
             check(err and "denied" in text, "an unanswered request is denied", text[:60])
+    mcp.call("key", key="home")
+
+
+def fresh_settings_element(mcp):
+    adb("shell", "am", "force-stop", "com.android.settings")
+    mcp.call("open_app", app="Settings")
+    time.sleep(3)
+    screen = mcp.call("get_screen")[1]
+    return int(re.search(r"\[(\d+)\][^\n]* clickable", screen).group(1))
+
+
+def always_allow(mcp):
+    element = fresh_settings_element(mcp)
+    out = []
+    t = threading.Thread(target=lambda: out.append(mcp.call("tap", element=element)))
+    t.start()
+    time.sleep(4)
+    shot("approval", wait=0)
+    where = find_colour((35, 120, 100))
+    check(where is not None, "Always allow button is on screen")
+    if where:
+        adb("shell", "input", "tap", str(where[0]), str(where[1]))
+    t.join(60)
+    check(not out[0][0], "Always allow lets the press through", out[0][1][:60])
+    element = fresh_settings_element(mcp)
+    start = time.time()
+    err, text, _ = mcp.call("tap", element=element)
+    check(not err and time.time() - start < 8, "the next press does not ask", text[:60])
+    shot("settings-allowed", "settings")
+    adb("shell", "input", "swipe", "500", "1900", "500", "700", "300")
+    shot("tut_settings", wait=2)
     mcp.call("key", key="home")
 
 
@@ -357,6 +421,8 @@ def main():
     print(adb("install", "-r", "dist/" + apk))
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     adb("logcat", "-c")
+    if API == 34:
+        tutorial_pictures()
     shot("intro", "home", 8)
     send("--es onboarded yes --es password " + PASSWORD)
     time.sleep(3)
@@ -424,6 +490,7 @@ def main():
     adb("shell", "cmd", "statusbar", "collapse")
     check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "completion notification posted")
     approval(mcp)
+    always_allow(mcp)
     full_control(mcp, apk)
     more_actions(mcp)
     locking(mcp)
@@ -434,6 +501,8 @@ def main():
     shot("connect", "connect", 5)
     shot("settings", "settings")
     shot("help", "help")
+    shot("tutorials", "tutorials")
+    shot("guide-gemini", "guide:gemini")
 
     if public != "null":
         ok = False

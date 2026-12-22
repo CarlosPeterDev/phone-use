@@ -25,6 +25,15 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+internal const val GEMINI_CONNECTORS = "https://gemini.google.com/apps"
+
+/** Opens a web page in a browser, not in an app that claims the link. */
+internal fun Context.browse(address: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address))
+    intent.selector = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+    open(intent)
+}
+
 private fun Context.copy(label: String, text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
 
@@ -39,7 +48,7 @@ private fun test(url: String): String = runCatching {
 }.getOrElse { "Failed: ${it.message}. A brand-new address can take a minute; try again." }
 
 @Composable
-internal fun Connect(resumes: Int) {
+internal fun Connect(resumes: Int, go: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by BridgeService.state.collectAsStateWithLifecycle()
@@ -66,6 +75,15 @@ internal fun Connect(resumes: Int) {
                 }
                 if (result.isNotEmpty()) Note(result, if (result.startsWith("Passed")) Good else Warn)
             }
+        }
+        Panel("Add it to Gemini") {
+            Note("This copies your address and opens Gemini's Connected Apps page in the browser. There: Add a custom app, paste, Next, type your password.")
+            Primary("Open Gemini connectors", url != null) {
+                context.copy("Phone Use", "$url/mcp")
+                context.browse(GEMINI_CONNECTORS)
+            }
+            Note("Google's rules for custom apps: age 18+, in the US, a personal Google account, History on, English. You add it on the web; if the button is missing on your phone, turn on \"Desktop site\" or use a computer.")
+            Secondary("Step by step") { go("guide:gemini") }
         }
         Panel("Gemini and other web clients (OAuth)") {
             Note("1. In your AI client, find where custom connectors (MCP servers) are added. Not every plan or app offers it.")
@@ -133,6 +151,18 @@ private fun Toggle(title: String, detail: String, on: Boolean, set: (Boolean) ->
     }
 }
 
+/** A permission with its current state; the button goes away once it is granted. */
+@Composable
+private fun Permission(title: String, detail: String, granted: Boolean, request: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title)
+            Note(detail)
+        }
+        if (granted) Text("Allowed", color = Good) else OutlinedButton(request) { Text("Allow") }
+    }
+}
+
 @Composable
 internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
     val context = LocalContext.current
@@ -146,6 +176,7 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
     val storage = remember(resumes) { Storage.allowed(context) }
     val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var saved by remember { mutableStateOf(false) }
+    var rules by remember { mutableIntStateOf(0) }
     Page("Settings") {
         Panel("When a task finishes") {
             Toggle("Sound", "A notification sound. Do Not Disturb silences it.", sound) { sound = it; config.sound = it }
@@ -159,18 +190,40 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             }
             if (full) {
                 Note("Commands in Linux can change or delete files in your storage without asking. Text the AI reads could try to trick it, so watch what it does.", Warn)
-                if (storage) Note("All files access is on.", Good)
-                else Primary("Allow access to all files") {
-                    if (android.os.Build.VERSION.SDK_INT >= 30) context.open(
-                        Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
-                    ) else askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                }
-                Secondary("Allow installing apps") {
-                    context.open(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-                }
             }
-            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your Allow. It does not cover Linux commands.", ask) {
+        }
+        Panel("Approvals") {
+            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your answer. It does not cover Linux commands.", ask) {
                 ask = it; config.askFirst = it
+            }
+            val allowed = remember(resumes, rules) { config.alwaysAllowed }
+            if (allowed.isEmpty()) Note("Nothing is always allowed. When you pick \"Always allow\" on an approval, it appears here.")
+            else {
+                Text("Always allowed")
+                allowed.toList().sortedBy { it.second }.forEach { (id, title) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Note(title.replaceFirstChar { it.uppercase() }, Good)
+                        Spacer(Modifier.weight(1f))
+                        TextButton({ config.askAgain(id); rules++ }) { Text("Ask again") }
+                    }
+                }
+                Secondary("Ask again for everything") { config.askAgain(null); rules++ }
+            }
+        }
+        Panel("Permissions") {
+            val pkg = Uri.parse("package:${context.packageName}")
+            Permission("All files", "For file actions and Linux", storage) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) context.open(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
+                else askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            Permission("Installing apps", "For install_app", remember(resumes) { context.packageManager.canRequestPackageInstalls() }) {
+                context.open(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
+            }
+            Permission("Notification access", "Lets the AI read and answer notifications", remember(resumes) { PhoneNotifications.allowed(context) }) {
+                context.open(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            Permission("Change brightness", "Android calls it \"Modify system settings\"", remember(resumes) { android.provider.Settings.System.canWrite(context) }) {
+                context.open(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg))
             }
         }
         Panel("Connection password") {
@@ -183,6 +236,7 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             }
             Secondary("Update center") { go("updates") }
         }
+        Secondary("Tutorials") { go("tutorials") }
         Secondary("Lock recovery") { go("lock") }
         Secondary("Help and limitations") { go("help") }
         Note("Phone Use ${BuildConfig.VERSION_NAME} · open source (MIT)")
@@ -209,7 +263,7 @@ internal fun Updates(resumes: Int) {
         if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED) Panel("Downloading") {
             val percent = info.progress.getInt("percent", 0)
             LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
-            Note(if (info.state == WorkInfo.State.ENQUEUED) "Waiting for a network" else "$percent% — you can leave the app")
+            Note(if (info.state == WorkInfo.State.ENQUEUED) "Waiting for a network" else "$percent%")
         }
         if (info?.state == WorkInfo.State.FAILED) Note("Download failed: ${info.outputData.getString("error") ?: "unknown error"}", Warn)
         Primary("Check for updates") {

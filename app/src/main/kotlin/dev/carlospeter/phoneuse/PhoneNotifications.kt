@@ -55,9 +55,9 @@ class PhoneNotifications : NotificationListenerService() {
             }.joinToString("\n")
         }
 
-        /** [ask] gets a description and throws if the owner says no. */
+        /** [ask] gets a description, a rule id and its title, and throws if the owner says no. */
         @Synchronized
-        fun act(context: Context, id: Int, op: String, button: String, reply: String, ask: (String) -> Unit, sensitive: (String) -> Boolean): String {
+        fun act(context: Context, id: Int, op: String, button: String, reply: String, ask: (String, String, String) -> Unit, sensitive: (String) -> Boolean): String {
             val key = listed.getOrNull(id - 1) ?: throw ToolException("stale_notification", "Call get_notifications again")
             val n = current(context).firstOrNull { it.key == key } ?: throw ToolException("stale_notification", "That notification is gone")
             when (op) {
@@ -69,12 +69,12 @@ class PhoneNotifications : NotificationListenerService() {
                     if (op == "reply") {
                         val input = action.remoteInputs?.firstOrNull() ?: throw ToolException("unsupported", "That button takes no reply")
                         if (reply.isBlank()) throw ToolException("bad_arguments", "Give text to reply with")
-                        ask("Send this reply from a notification:\n${reply.take(200)}")
+                        ask("Send this reply from a notification:\n${reply.take(200)}", "reply", "replying from notifications")
                         val fill = Intent()
                         RemoteInput.addResultsToIntent(action.remoteInputs, fill, Bundle().apply { putCharSequence(input.resultKey, reply) })
                         send(context, action.actionIntent, fill)
                     } else {
-                        if (sensitive(button)) ask("Press \"$button\" on a notification")
+                        if (sensitive(button)) ask("Press \"$button\" on a notification", "notification-button", "risky notification buttons")
                         send(context, action.actionIntent, null)
                     }
                 }

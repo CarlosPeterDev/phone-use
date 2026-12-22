@@ -17,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -37,7 +39,7 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
         }
         return@PhoneUseTheme
     }
-    BackHandler(screen != "home") { go(if (screen in listOf("help", "updates", "lock")) "settings" else "home") }
+    BackHandler(screen != "home") { go(when (screen) { "help", "updates", "lock" -> "settings"; "tutorials" -> "home"; else -> if (screen.startsWith("guide:")) "tutorials" else "home" }) }
     Scaffold(bottomBar = {
         NavigationBar {
             tabs.forEach { (id, label) ->
@@ -53,13 +55,14 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
     }) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {
-                "connect" -> Connect(resumes)
+                "connect" -> Connect(resumes, go)
                 "activity" -> Activity()
                 "settings" -> SettingsScreen(resumes, go)
                 "help" -> Help { go("connect") }
                 "updates" -> Updates(resumes)
                 "lock" -> LockRecoveryScreen(resumes)
-                else -> Home(resumes, go)
+                "tutorials" -> Tutorials(go)
+                else -> if (screen.startsWith("guide:")) TutorialScreen(screen.removePrefix("guide:"), go) else Home(resumes, go)
             }
         }
     }
@@ -84,16 +87,19 @@ private fun Context.details() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_
 
 @Composable
 internal fun PasswordFields(onSaved: () -> Unit) {
-    var first by remember { mutableStateOf("") }
-    var second by remember { mutableStateOf("") }
-    val ok = first.length >= 8 && first == second
-    OutlinedTextField(first, { first = it }, Modifier.fillMaxWidth(), label = { Text("Password, at least 8 characters") },
-        visualTransformation = PasswordVisualTransformation(), singleLine = true)
-    OutlinedTextField(second, { second = it }, Modifier.fillMaxWidth(), label = { Text("Type it again") },
-        visualTransformation = PasswordVisualTransformation(), singleLine = true)
+    var password by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    val ok = password.length >= 8
+    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password, at least 8 characters") },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(), singleLine = true,
+        trailingIcon = {
+            IconButton({ visible = !visible }) {
+                Icon(painterResource(if (visible) R.drawable.ic_eye_off else R.drawable.ic_eye), if (visible) "Hide password" else "Show password")
+            }
+        })
     Primary("Save password", ok) {
-        App.instance.config.passwordHash = Secrets.hashPassword(first)
-        first = ""; second = ""
+        App.instance.config.passwordHash = Secrets.hashPassword(password)
+        password = ""
         onSaved()
     }
 }
@@ -125,7 +131,11 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
             if (session.running) {
                 session.url?.let { Note("$it/mcp") }
                 Primary("Connect an AI client") { go("connect") }
-                Secondary(if (session.paused) "Resume" else "Pause") { BridgeService.state.update { it.copy(paused = !it.paused) } }
+                Secondary(if (session.paused) "Resume" else "Pause") {
+                    // Pausing also drops anything waiting for an unlock.
+                    if (!session.paused) App.instance.gate.cancel()
+                    BridgeService.state.update { it.copy(paused = !it.paused) }
+                }
                 Secondary("Stop") { BridgeService.stop(context) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -139,6 +149,8 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
                 if (!ready) Note("Finish the required steps below to start.")
             }
         }
+
+        Secondary("Tutorials") { go("tutorials") }
 
         if (!can.password) Panel("1. Set a connection password  (required)") {
             Note("You type this once in the browser when you link your AI client. It stops anyone else who finds the address.")

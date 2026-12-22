@@ -63,17 +63,28 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
 
     internal fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
 
-    internal fun ask(s: ScreenService?, what: String) {
-        if (!app.config.askFirst) return
+    /** [rule] and [title] name the kind of action, for "Always allow". */
+    internal fun ask(s: ScreenService?, what: String, rule: String, title: String) {
+        if (!app.config.askFirst || rule in app.config.alwaysAllowed) return
         if (s == null) throw ToolException("accessibility_off", "This needs the owner's approval, which needs screen control")
-        if (!s.confirm(what)) throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
+        when (s.confirm(what, title)) {
+            ScreenService.Answer.DENY -> throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
+            ScreenService.Answer.ALWAYS -> {
+                app.config.alwaysAllow(rule, title)
+                app.config.log("Always allowed: $title")
+            }
+            ScreenService.Answer.ONCE -> {}
+        }
     }
 
     /** Asks first when the control looks consequential or belongs to system settings or the installer. */
     internal fun guard(s: ScreenService, label: String) {
         val owner = front(s)
         val system = listOf("com.android.settings", "packageinstaller", "permissioncontroller", "com.android.vending").any { it in owner }
-        if (system || Sensitive.needsConfirmation(label)) ask(s, "Press \"${label.ifBlank { "a control" }.take(60)}\" in ${appName(owner)}")
+        if (system || Sensitive.needsConfirmation(label)) ask(
+            s, "Press \"${label.ifBlank { "a control" }.take(60)}\" in ${appName(owner)}",
+            "press:$owner", "risky buttons in ${appName(owner)}"
+        )
     }
 
     internal fun appName(pkg: String): String = runCatching {
@@ -142,7 +153,9 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     internal fun submit(s: ScreenService, node: AccessibilityNodeInfo, text: String) {
         if (Build.VERSION.SDK_INT < 30) throw ToolException("unsupported", "Pressing enter needs Android 11; tap the button instead.")
         val search = "${node.hintText} ${node.viewIdResourceName} ${node.contentDescription}".lowercase()
-        if (listOf("search", "url", "address", "بحث").none { it in search }) ask(s, "Submit this text in ${appName(front(s))}:\n${text.take(120)}")
+        if (listOf("search", "url", "address", "بحث").none { it in search }) ask(
+            s, "Submit this text in ${appName(front(s))}:\n${text.take(120)}", "submit:${front(s)}", "submitting text in ${appName(front(s))}"
+        )
         if (!node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
             throw ToolException("failed", "The field did not accept enter")
         }
@@ -360,7 +373,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         Tool("write_file", "Create, replace or extend a text file; parent folders are made.",
             listOf(path, Param("content", Type.STRING, "Text", required = true), Param("append", Type.BOOLEAN, "Add to the end")), timeoutSeconds = 30) { a ->
             val f = file(a.string("path"), mustExist = false)
-            if (f.exists() && !a.flag("append")) ask(ScreenService.running.value, "Replace the file ${f.name}")
+            if (f.exists() && !a.flag("append")) ask(ScreenService.running.value, "Replace the file ${f.name}", "replace", "replacing files")
             f.parentFile?.mkdirs()
             if (a.flag("append")) f.appendText(a.string("content")) else f.writeText(a.string("content"))
             Output("Saved ${f.path}.")
@@ -389,7 +402,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         Tool("delete", "Delete a file or folder.", listOf(path), timeoutSeconds = 60) { a ->
             val f = file(a.string("path"))
             if (Storage.isTop(f)) throw ToolException("blocked", "The whole storage cannot be deleted")
-            ask(ScreenService.running.value, "Delete ${if (f.isDirectory) "the folder and everything in it: " else "the file "}${f.name}")
+            ask(ScreenService.running.value, "Delete ${if (f.isDirectory) "the folder and everything in it: " else "the file "}${f.name}", "delete", "deleting files and folders")
             if (!f.deleteRecursively()) throw ToolException("failed", "Could not delete all of it")
             Output("Deleted.")
         },
@@ -405,7 +418,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             if (!context.packageManager.canRequestPackageInstalls()) {
                 throw ToolException("not_allowed", "Installing is not allowed yet. Use action request_access with access=install_apps.")
             }
-            ask(ScreenService.running.value, "Install the app file ${f.name}")
+            ask(ScreenService.running.value, "Install the app file ${f.name}", "install", "installing app files")
             launch(Intent(Intent.ACTION_VIEW).setDataAndType(shared(f), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             Output("The installer is open. Call get_screen and press Install.")
         },
@@ -414,7 +427,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val wanted = a.string("app")
             val match = launchable().firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }
                 ?: throw ToolException("not_found", "No app called $wanted")
-            ask(ScreenService.running.value, "Uninstall ${match.first}")
+            ask(ScreenService.running.value, "Uninstall ${match.first}", "uninstall", "uninstalling apps")
             launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:${match.second}")))
             Output("Android is asking. Call get_screen and confirm.")
         },

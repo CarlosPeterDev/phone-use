@@ -227,10 +227,12 @@ class OAuth(
         "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">" +
             "<title>Phone Use</title><style>body{background:#0b0d17;color:#e8e9f5;font:16px system-ui;display:flex;justify-content:center;padding:24px}" +
             "main{max-width:360px;width:100%}input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:12px;border:1px solid #333;font:inherit}" +
-            "input{background:#15182a;color:inherit}button{background:#6c7bff;color:#fff;border:0}code{word-break:break-all;color:#9fe0c0}.e{color:#ff8a8a}</style>" +
+            "input{background:#15182a;color:inherit}button{background:#6c7bff;color:#fff;border:0}code{word-break:break-all;color:#9fe0c0}.e{color:#ff8a8a}" +
+            ".pw{position:relative}.pw input{padding-right:58px}#eye{position:absolute;right:4px;top:15px;margin-top:0;width:48px;padding:10px;background:none;border:0;color:#a5a9c6}" +
+            "#eye[aria-pressed=true]{color:#8c9bff}</style>" +
             "</head><body><main>$body</main></body></html>",
         mapOf(
-            "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action https: http://127.0.0.1:* http://localhost:*",
+            "Content-Security-Policy" to "default-src 'none'; script-src 'sha256-$SCRIPT_HASH'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action https: http://127.0.0.1:* http://localhost:*",
             "X-Frame-Options" to "DENY", "Referrer-Policy" to "no-referrer"
         ))
 
@@ -241,7 +243,9 @@ class OAuth(
             "<p>It returns to <code>${escape(runCatching { URI(p.redirect).host }.getOrDefault(p.redirect))}</code>. Continue only if you started this.</p>" +
             (error?.let { "<p class=e>${escape(it)}</p>" } ?: "") +
             "<form method=post action=/authorize><input type=hidden name=req value=\"${escape(id)}\"><input type=hidden name=csrf value=\"${escape(p.csrf)}\">" +
-            "<input type=password name=password placeholder=\"Connection password\" autofocus required><button>Allow</button></form>")
+            "<div class=pw><input type=password name=password id=pw placeholder=\"Connection password\" autofocus required>" +
+            "<button type=button id=eye aria-label=\"Show password\" aria-pressed=false>$EYE</button></div>" +
+            "<button>Allow</button></form><script>$SCRIPT</script>")
 
     private fun persist() {
         val now = clock()
@@ -266,6 +270,13 @@ class OAuth(
     }
 
     private companion object {
+        const val SCRIPT = "var e=document.getElementById('eye'),p=document.getElementById('pw');" +
+            "e.onclick=function(){var s=p.type==='password';p.type=s?'text':'password';e.setAttribute('aria-pressed',s);p.focus()}"
+        val SCRIPT_HASH: String = java.util.Base64.getEncoder().encodeToString(
+            java.security.MessageDigest.getInstance("SHA-256").digest(SCRIPT.toByteArray())
+        )
+        const val EYE = "<svg width=24 height=24 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2>" +
+            "<path d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/><circle cx=12 cy=12 r=3 /></svg>"
         const val ACCESS_MS = 3600_000L
         const val REFRESH_MS = 30L * 24 * 3600_000
     }

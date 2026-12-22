@@ -10,7 +10,6 @@ Let the AI app you already use operate your Android phone through one MCP tool â
 
 <p>
   <a href="https://github.com/CarlosPeterDev/phone-use/releases/latest"><img src="https://img.shields.io/github/v/release/CarlosPeterDev/phone-use?display_name=tag&style=for-the-badge&logo=android&logoColor=white&label=LATEST" alt="Latest release"></a>
-  <a href="https://github.com/CarlosPeterDev/phone-use/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/CarlosPeterDev/phone-use/build.yml?style=for-the-badge&logo=githubactions&label=BUILD" alt="Build status"></a>
   <img src="https://img.shields.io/badge/ANDROID-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10 and newer">
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-6478FF?style=for-the-badge" alt="MIT licence"></a>
 </p>

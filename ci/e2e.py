@@ -180,7 +180,11 @@ def fresh_settings_element(mcp):
         mcp.call("open_app", app="Settings")
         time.sleep(5)
         screen = mcp.call("get_screen")[1]
-        found = re.search(r"\[(\d+)\][^\n]* clickable", screen)
+        # The profile picture and search box lead out of Settings, which would break the next round.
+        rows = [line for line in screen.splitlines()
+                if " clickable" in line and "Profile picture" not in line and "Search" not in line]
+        rows.sort(key=lambda line: "Network" not in line)
+        found = next(filter(None, (re.search(r"\[(\d+)\]", line) for line in rows)), None)
         if "(com.android.settings)" in screen and found:
             return int(found.group(1))
     check(False, "Settings main page is readable", screen[:300].replace("\n", " | "))

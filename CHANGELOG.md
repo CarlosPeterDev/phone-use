@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0
+
+- Approvals now offer Allow once, Always allow and Deny; Always allow can be taken back in Settings.
+- Permissions already granted show "Allowed" instead of a button.
+- The password is typed once, with a show button, in the app and on the sign-in page.
+- Guides for Claude, ChatGPT and Gemini, with links to where connectors are added.
+- Tutorials with pictures.
+- Pause now also drops a task held for unlock.
+
 ## 2.2.0
 
 - 33 new actions in the single `phone` tool: gestures, text editing, waits, app and device information, notifications,

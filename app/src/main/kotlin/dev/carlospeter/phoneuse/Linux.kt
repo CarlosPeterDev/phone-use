@@ -2,6 +2,7 @@ package dev.carlospeter.phoneuse
 
 import android.content.Context
 import android.system.Os
+import android.system.OsConstants
 import dev.carlospeter.phoneuse.core.ToolException
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -16,7 +17,8 @@ import kotlin.concurrent.thread
 class Linux(private val context: Context, private val port: () -> Int, private val token: String) {
     private val native = File(context.applicationInfo.nativeLibraryDir)
     private val root = File(context.filesDir, "linux")
-    private val jobs = ConcurrentHashMap<Int, Pair<Process, File>>()
+    private data class Job(val process: Process, val log: File, val pidFile: File)
+    private val jobs = ConcurrentHashMap<Int, Job>()
     private val nextJob = AtomicInteger(1)
 
     @Synchronized
@@ -47,7 +49,14 @@ class Linux(private val context: Context, private val port: () -> Int, private v
         Os.chmod(helper.path, 0x1ED) // 0755
     }
 
-    private fun launch(command: String): ProcessBuilder {
+    /** Ends a command for certain. Android's Process.destroy does not always stop proot, SIGKILL does. */
+    private fun kill(process: Process, pidFile: File) {
+        if (process.isAlive) runCatching { Os.kill(pidFile.readText().trim().toInt(), OsConstants.SIGKILL) }
+        process.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+    }
+
+    /** [pidFile] receives the process id, which Java does not give on Android. */
+    private fun launch(command: String, pidFile: File): ProcessBuilder {
         prepare()
         val args = mutableListOf(
             File(native, "libproot.so").path, "--kill-on-exit", "--link2symlink", "-0", "-r", root.path,
@@ -56,7 +65,8 @@ class Linux(private val context: Context, private val port: () -> Int, private v
         // Only shared storage is shared in; the app's own private files are not.
         if (File("/sdcard").canRead()) args += listOf("-b", "/sdcard", "-b", "/storage")
         args += listOf("-w", "/root", "/bin/sh", "-c", command)
-        val builder = ProcessBuilder(args).redirectErrorStream(true)
+        val script = "echo $$ > \"\$0\"; exec \"\$@\""
+        val builder = ProcessBuilder(listOf("/system/bin/sh", "-c", script, pidFile.path) + args).redirectErrorStream(true)
         builder.environment().apply {
             clear()
             put("PROOT_LOADER", File(native, "libproot_loader.so").path)
@@ -73,7 +83,8 @@ class Linux(private val context: Context, private val port: () -> Int, private v
 
     /** Runs a command and waits for it. Long output keeps its start and end. */
     fun run(command: String, seconds: Int): Pair<Int, String> {
-        val process = launch(command).start()
+        val pidFile = File.createTempFile("run", ".pid", context.cacheDir)
+        val process = launch(command, pidFile).start()
         val head = StringBuilder()
         val tail = StringBuilder()
         val reader = thread(isDaemon = true) {
@@ -99,22 +110,23 @@ class Linux(private val context: Context, private val port: () -> Int, private v
             reader.join(3000)
             return synchronized(head) { process.exitValue() to (head.toString() + if (tail.isNotEmpty()) "\n…\n$tail" else "") }
         } finally {
-            process.destroyForcibly()
+            kill(process, pidFile)
+            pidFile.delete()
         }
     }
 
     fun start(command: String): Int {
-        if (jobs.values.count { it.first.isAlive } >= 5) throw ToolException("busy", "Five background jobs are already running")
+        if (jobs.values.count { it.process.isAlive } >= 5) throw ToolException("busy", "Five background jobs are already running")
         val id = nextJob.getAndIncrement()
         val log = File(context.cacheDir, "job-$id.log")
-        jobs[id] = launch(command).redirectOutput(log).start() to log
+        val pidFile = File(context.cacheDir, "job-$id.pid")
+        jobs[id] = Job(launch(command, pidFile).redirectOutput(log).start(), log, pidFile)
         return id
     }
 
     fun job(id: Int, stop: Boolean): String {
-        val (process, log) = jobs[id] ?: throw ToolException("not_found", "No job $id in this session")
-        // A slow phone can take a while to end every traced process.
-        if (stop) process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
+        val (process, log, pidFile) = jobs[id] ?: throw ToolException("not_found", "No job $id in this session")
+        if (stop) kill(process, pidFile)
         val text = if (!log.exists()) "" else java.io.RandomAccessFile(log, "r").use {
             it.seek(maxOf(0, it.length() - 20_000))
             ByteArray((it.length() - it.filePointer).toInt()).also(it::readFully).let(::String)
@@ -122,7 +134,7 @@ class Linux(private val context: Context, private val port: () -> Int, private v
         return "Job $id ${if (process.isAlive) "running" else "ended"}.\n$text"
     }
 
-    fun stopAll() = jobs.values.forEach { it.first.destroyForcibly() }
+    fun stopAll() = jobs.values.forEach { kill(it.process, it.pidFile) }
 
     private companion object {
         val HELPER = """

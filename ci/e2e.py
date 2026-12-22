@@ -223,6 +223,7 @@ def more_actions(mcp):
     mcp.call("open_app", app="Settings")
     has(mcp, "wait_for_app", "wait_for_app", "in front", app="Settings")
     has(mcp, "get_foreground_app", "get_foreground_app", "com.android.settings")
+    time.sleep(3)
     screen = mcp.call("get_screen")[1]
     has(mcp, "get_element_details", "get_element_details", "bounds:", element=1)
     search = element_of(screen, "[Ss]earch")

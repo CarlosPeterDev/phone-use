@@ -88,7 +88,12 @@ private fun current(node: AccessibilityNodeInfo) = if (node.isShowingHintText) "
 private fun waitFor(seconds: Int?, what: String, probe: () -> String?): Output {
     val end = System.currentTimeMillis() + (seconds ?: 20).coerceIn(1, 60) * 1000L
     while (true) {
-        probe()?.let { return Output(it) }
+        try {
+            probe()?.let { return Output(it) }
+        } catch (e: ToolException) {
+            // Android has no readable window for a moment while apps change.
+            if (e.code != "no_window") throw e
+        }
         if (System.currentTimeMillis() >= end) throw ToolException("timeout", "Timed out waiting for $what")
         Thread.sleep(500)
     }
@@ -106,8 +111,13 @@ private fun DeviceTools.match(query: String): String? {
     return "Found element [${i + 1}] \"${e.label}\" at ${e.bounds.centerX() * 1000 / w},${e.bounds.centerY() * 1000 / h}."
 }
 
-private fun DeviceTools.foreground(): String = service().rootInActiveWindow?.packageName?.toString()
-    ?: throw ToolException("no_window", "Android reports no readable window right now")
+private fun DeviceTools.foreground(): String {
+    repeat(8) {
+        service().rootInActiveWindow?.packageName?.toString()?.let { return it }
+        Thread.sleep(250)
+    }
+    throw ToolException("no_window", "Android reports no readable window right now")
+}
 
 /** Any installed app Android lets Phone Use see, by name or package. */
 private fun DeviceTools.find(wanted: String): Pair<String, String> {

@@ -513,6 +513,7 @@ def main():
     shot("help", "help")
     shot("tutorials", "tutorials")
     shot("guide-gemini", "guide:gemini")
+    shot("guide-address", "guide:address")
     shot("guide-claude", "guide:claude")
     shot("guide-chatgpt", "guide:chatgpt")
 

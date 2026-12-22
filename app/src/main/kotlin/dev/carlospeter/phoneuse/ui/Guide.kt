@@ -14,7 +14,8 @@ private val good = listOf(
 )
 
 private val limits = listOf(
-    "The address is not permanent. Every time the tunnel restarts, the MCP URL changes. You then delete the old connector in your AI app, add the new one and test it. It takes about a minute. This is expected, not a bug.",
+    "The address is not permanent. It changes when the session stops, the app is killed or the phone restarts. You then delete the old connector in your AI app and add a new one. This is expected, not a bug.",
+    "The free Cloudflare tunnel has no uptime guarantee, and some work or public networks block it.",
     "It needs Android's Accessibility service and a visible, ongoing session.",
     "It cannot run forever: Android or your phone's battery manager can stop it.",
     "Screenshots must be allowed again for every session, unless full control is on.",
@@ -22,6 +23,28 @@ private val limits = listOf(
     "Without root it cannot reach other apps' private data or change protected system parts.",
     "Actions such as send, pay, delete or install ask you on the phone first, unless you chose Always allow. The check reads button labels and can miss some, so watch important tasks.",
     "It is distributed outside Google Play, so Android may warn you while installing. Keep Play Protect on."
+)
+
+internal val newAddress = listOf(
+    "You press Stop and then Start.",
+    "The app is killed: swiped away on some phones, force stopped, or closed by the battery saver or low memory.",
+    "The phone restarts, switches off or the battery dies. The session does not start by itself.",
+    "Phone Use is updated or reinstalled. Reinstalling or clearing data also removes your password.",
+    "The tunnel program stops or Cloudflare drops the tunnel. The app retries and gets a new address."
+)
+
+internal val sameAddress = listOf(
+    "Internet lost, or switching between Wi-Fi and mobile data: the tunnel reconnects by itself. Nothing works until it does. If Test connection still fails with internet back, press Stop, Start and add a new connector.",
+    "Screen off or phone locked: the session goes on, unless the battery saver closes it.",
+    "Pause, or Android switching screen control off: resume, or switch it on again."
+)
+
+internal val newConnector = listOf(
+    "Open Phone Use. If it shows Stopped, tap Start session.",
+    "On Connect, wait for the address and copy it.",
+    "In your AI app, delete the old Phone Use connector.",
+    "Add a new one with the new address and type your password.",
+    "Run Test connection, then ask your AI what is on the screen."
 )
 
 private val tools = listOf(
@@ -69,11 +92,10 @@ internal fun Intro(done: () -> Unit) {
 
 @Composable
 internal fun Help(toConnect: () -> Unit) = Page("Help") {
-    Panel("When the address changes") {
-        Note("1.  In your AI app, delete the old Phone Use connector.")
-        Note("2.  On the Connect screen, copy the new address.")
-        Note("3.  Add a new connector with it and type your password.")
-        Note("4.  Back on Connect, run Test connection.")
+    Panel("You need a new connector when") { Bullets(newAddress) }
+    Panel("You keep the same connector when") { Bullets(sameAddress) }
+    Panel("Add the new connector") {
+        newConnector.forEachIndexed { i, step -> Note("${i + 1}.  $step") }
         Primary("Open Connect") { toConnect() }
     }
     Panel("Real limitations") { Bullets(limits) }

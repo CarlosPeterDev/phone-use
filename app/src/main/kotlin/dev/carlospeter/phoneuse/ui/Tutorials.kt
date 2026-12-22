@@ -28,18 +28,17 @@ private val tutorials = listOf(
     Tutorial("claude", "2. Connect Claude", "Works on the free plan", listOf(
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Claude. Your address is copied and the Connectors page opens."),
-        Step("Tap \"+ Add\", then \"Add custom connector\". Paste the address ending in /mcp and tap Continue."),
-        Step("Sign-in method: OAuth with \"Automatic registration (DCR)\". Tap Add."),
+        Step("Tap \"Add custom connector\" (it may be under \"+\"). Name it Phone Use and paste the address ending in /mcp as the MCP server URL."),
+        Step("Choose: Authentication \"Sign in now\", OAuth client \"Register automatically\". Do not choose \"Claude's published identity\" or \"No sign-in\". If you see one screen with \"Advanced settings\", leave those empty. Leave Transport as it is. Tap Add."),
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
         Step("In a chat, turn Phone Use on under Connectors and ask: \"What is on my phone screen?\" When Claude asks to use the tool, you can allow it always."),
-        Step("On Team or Enterprise, an Owner adds the connector first. You add it on the web or desktop; the phone app can then use it."),
-        Step("Another way: choose \"API key\", send it as \"Authorization: Bearer\" and paste the token from the Connect screen.")
+        Step("On Team or Enterprise, an Owner adds the connector first. You add it on the web or desktop; the phone app can then use it.")
     )),
     Tutorial("gemini", "3. Connect Gemini", "US accounts only for now", listOf(
         Step("Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Gemini. Your address is copied and Connected Apps opens. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
-        Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. On a phone you may need \"Desktop site\"."),
+        Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. Choose nothing else: do not open \"Show more\" or type a client ID or secret. On a phone you may need \"Desktop site\"."),
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
         Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\"")
     )),
@@ -48,34 +47,39 @@ private val tutorials = listOf(
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open ChatGPT. Your address is copied and Plugins opens."),
         Step("Tap \"+\", then \"Add custom MCP server\". Give it the name Phone Use and paste the address ending in /mcp as the Server URL."),
-        Step("Authentication: OAuth. Accept the risk notice, then \"Create as a plugin\"."),
+        Step("Authentication: choose OAuth, not \"No authentication\". Leave client ID and secret empty; if asked how to register, choose Dynamic Client Registration (DCR). Accept the risk notice, then \"Create as a plugin\"."),
         Step("Type your connection password on the Phone Use page and tap Allow.", R.drawable.tut_password),
         Step("Install the plugin, then use it in a chat. ChatGPT asks you to confirm actions; you can remember the answer for that chat.")
     )),
-    Tutorial("approve", "5. Allow, Always allow, Deny", "You stay in charge", listOf(
+    Tutorial("address", "5. When the connector stops working", "New connector or same one?",
+        listOf(Step("You need a new connector when:\n\n" + newAddress.joinToString("\n\n") { "•  $it" }),
+            Step("You keep the same connector when:\n\n" + sameAddress.joinToString("\n\n") { "•  $it" })) +
+        newConnector.map { Step(it) }
+    ),
+    Tutorial("approve", "6. Allow, Always allow, Deny", "You stay in charge", listOf(
         Step("Before sending, paying, deleting, installing and the like, a card appears. No answer in 15 seconds means no.", R.drawable.tut_approval),
         Step("Allow once: only this time. Always allow: do not ask again for that kind of action. Deny: stop."),
         Step("Change your mind in Settings, Approvals: tap Ask again next to any item.", R.drawable.tut_settings),
         Step("The check reads button labels, so it can miss some, and commands in Linux are not asked about. Watch important tasks.")
     )),
-    Tutorial("full", "6. Files, apps and Linux", "Full control, only if you want it", listOf(
+    Tutorial("full", "7. Files, apps and Linux", "Full control, only if you want it", listOf(
         Step("In Settings switch on Full control."),
         Step("Under Permissions allow All files.", R.drawable.tut_files),
         Step("Ask things like \"Sort my Download folder by file type\" or \"Find the biggest files on my phone\"."),
         Step("The AI also has its own Alpine Linux that sees your files at /sdcard: \"Use Linux to zip my DCIM folder\"."),
         Step("Keep a backup of anything you cannot lose.")
     )),
-    Tutorial("notify", "7. Notifications, sound and brightness", "Extra permissions", listOf(
+    Tutorial("notify", "8. Notifications, sound and brightness", "Extra permissions", listOf(
         Step("In Settings, Permissions, allow Notification access so the AI can read and answer notifications.", R.drawable.tut_notifications),
         Step("Allow Change brightness if you want the AI to set it. Volume needs nothing."),
         Step("Ask: \"Read my new notifications and tell me what matters.\" One-time codes are hidden.")
     )),
-    Tutorial("lock", "8. Locked phone", "Unlock yourself, then it continues", listOf(
+    Tutorial("lock", "9. Locked phone", "Unlock yourself, then it continues", listOf(
         Step("If the AI needs the screen while the phone is locked, you get an \"Unlock your phone\" notification."),
         Step("Unlock as usual. Phone Use never sees or types your PIN. Then the held action runs."),
         Step("Try it in Settings, Lock recovery.", R.drawable.tut_lock)
     )),
-    Tutorial("help", "9. When something fails", "Quick fixes", listOf(
+    Tutorial("help", "10. When something fails", "Quick fixes", listOf(
         Step("Connector stopped working: after a new session the address changes. Delete the old connector and add the new one."),
         Step("\"Screen control is off\": Android switched Accessibility off. Turn it on again."),
         Step("Session stops by itself: set Phone Use to unrestricted battery use."),

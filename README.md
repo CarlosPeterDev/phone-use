@@ -74,11 +74,54 @@ Each provider has its own availability rules. The information below was checked 
 | **ChatGPT** | [Plugins](https://chatgpt.com/plugins) → **+** → Add custom MCP server | Paid plans, on the web; some plans may be read-only |
 | **Gemini** | [Connected Apps](https://gemini.google.com/apps) → Custom apps → Add | Personal account, 18+, US, History on, English |
 
-All three use OAuth with your Phone Use password.
+### What to choose
+
+Start a session first, and copy the address ending in `/mcp`. All three sign in with your Phone Use password.
+
+**Claude** (web or desktop; then usable in the phone app)
+
+1. Open [Connectors](https://claude.ai/customize/connectors) → **Add custom connector**.
+2. **MCP server URL:** your address.
+3. **Authentication:** `Sign in now`.
+4. **OAuth client:** `Register automatically`. Do not choose `Claude's published identity` (the app does not support it) or `No sign-in`.
+5. Leave the advanced settings as they are → **Add** → type your password.
+
+**ChatGPT** (web, paid plan)
+
+1. Open [Plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server**.
+2. **Name:** Phone Use. **Server URL:** your address.
+3. **Authentication:** `OAuth`, not `No authentication`. Leave client ID and secret empty; if asked how to register, choose Dynamic Client Registration (DCR).
+4. Accept the risk notice → **Create as a plugin** → install it → type your password.
+
+**Gemini** (add on the web; then usable in the phone app)
+
+1. Open [Connected Apps](https://gemini.google.com/apps) → **Custom apps** → **Add a custom app**.
+2. Paste your address.
+3. Do **not** open **Show more** or enter any client ID or secret.
+4. **Next** → type your password.
 
 **Compatibility status:** Gemini has been linked by a person using this app. Claude and ChatGPT support follows their documentation but has not yet been tested with real accounts. [Share your experience](https://github.com/CarlosPeterDev/phone-use/issues).
 
 Other MCP clients may also connect if they support remote Streamable HTTP servers with OAuth or a bearer-token header.
+
+## When you need a new connector
+
+The free tunnel address is temporary. When it changes, the old connector stops working for good.
+
+| What happened | New connector? |
+|:--|:--|
+| You pressed **Stop**, then **Start** | **Yes** |
+| The app was killed: swiped away on some phones, force stopped, battery saver, low memory | **Yes** |
+| Phone restarted, switched off or battery died (the session does not start by itself) | **Yes** |
+| Phone Use updated or reinstalled (reinstalling also removes your password) | **Yes** |
+| The tunnel program stopped, or Cloudflare dropped the tunnel | **Yes** |
+| Internet lost, or Wi-Fi ↔ mobile data | Usually no: it reconnects by itself. If **Test connection** still fails with internet back, Stop, Start and add it again |
+| Screen off or phone locked | No, unless the battery saver closes the app |
+| **Pause**, or screen control switched off by Android | No: resume, or switch it on again |
+
+**To add it again:** open Phone Use → Start session → copy the new address → delete the old connector in your AI app → add a new one → Test connection.
+
+The app warns you when it gets a new address, but after a force stop you may get no warning, so open it and check. The internet-loss behaviour comes from how the tunnel program works and has not been tested on a real phone. Battery exemption makes unwanted stops less likely.
 
 ## What it can do
 
@@ -187,7 +230,8 @@ Text read from the screen is sent to your AI provider. Untrusted on-screen conte
 
 ## Limitations
 
-- **Temporary address:** a free Quick Tunnel gets a new address after it restarts. Remove the old connector, add the new address and test the connection. This usually takes about a minute.
+- **Temporary address:** a free Quick Tunnel gets a new address after it restarts. See [when you need a new connector](#when-you-need-a-new-connector).
+- **No uptime guarantee:** the free Cloudflare tunnel can be slow or unavailable, and some work or public networks block it.
 - **Background operation:** Android Accessibility and an active session are required. Android or a device battery manager may stop the service.
 - **Approval checks:** the approval system uses button-label heuristics. It can miss some actions and does not cover commands executed inside Linux. It can also be switched off.
 - **Android sandbox:** without root, other apps' private data and protected system areas remain inaccessible.

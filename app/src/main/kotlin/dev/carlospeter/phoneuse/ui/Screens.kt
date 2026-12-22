@@ -71,7 +71,8 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
             if (url == null) Note(if (session.running) "Waiting for the tunnel…" else "Start a session on Home first.", Warn)
             else {
                 Text("$url/mcp", style = MaterialTheme.typography.titleMedium)
-                Note("This address is temporary. A new session gets a new one, and the old connector must be removed.", Warn)
+                Note("This address is temporary. If the session stops, the app is killed or the phone restarts, you get a new one and must add the connector again.", Warn)
+                Secondary("When does it change?") { go("guide:address") }
                 Primary("Copy address") { context.copy("Phone Use", "$url/mcp") }
                 Secondary("Share") {
                     context.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$url/mcp"), "Share"))

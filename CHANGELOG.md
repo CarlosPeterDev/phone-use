@@ -6,7 +6,7 @@
 - Permissions already granted show "Allowed" instead of a button.
 - The password is typed once, with a show button, in the app and on the sign-in page.
 - Guides for Claude, ChatGPT and Gemini, with links to where connectors are added.
-- Tutorials with pictures.
+- Tutorials with pictures, what to choose in each AI app, and when a new connector is needed.
 - Pause now also drops a task held for unlock.
 
 ## 2.2.0

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.carlospeter.phoneuse.*
+import dev.carlospeter.phoneuse.R
 import dev.carlospeter.phoneuse.core.Secrets
 import kotlinx.coroutines.flow.update
 

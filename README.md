@@ -210,7 +210,6 @@ Every release is built by GitHub Actions and tested on Android 10, 14 and 15 emu
 
 Test evidence is available in the `ci-evidence-29`, `ci-evidence-34` and `ci-evidence-35` branches.
 
-**Not yet tested:** automated tests on a physical phone; Claude or ChatGPT with real accounts; fingerprint or face unlock; Android 11–13 and 16; spoken alerts.
 
 ## Build from source
 
@@ -243,6 +242,5 @@ MIT licence. Bundled programs and their licences: [THIRD_PARTY](docs/THIRD_PARTY
 
 Made with care by [Carlos Peter](https://github.com/CarlosPeterDev).
 
-If Phone Use is useful to you, consider giving the repository a ⭐.
 
 </div>

@@ -46,10 +46,21 @@ class ScreenService : AccessibilityService() {
     }
 
     /** Draws a stroke on the screen. Coordinates are pixels. */
-    fun gesture(path: Path, durationMs: Long) {
+    fun gesture(path: Path, durationMs: Long) = dispatch(listOf(GestureDescription.StrokeDescription(path, 0, durationMs)))
+
+    /** Holds at [from] until Android picks the item up, then moves it to [to] without lifting. */
+    fun drag(fromX: Float, fromY: Float, toX: Float, toY: Float, holdMs: Long, moveMs: Long) {
+        val hold = GestureDescription.StrokeDescription(Path().apply { moveTo(fromX, fromY); lineTo(fromX + 1, fromY) }, 0, holdMs, true)
+        dispatch(listOf(hold))
+        dispatch(listOf(hold.continueStroke(Path().apply { moveTo(fromX + 1, fromY); lineTo(toX, toY) }, 0, moveMs, false)))
+    }
+
+    /** Several strokes at once or one after another, as their start times say. */
+    fun dispatch(strokes: List<GestureDescription.StrokeDescription>) {
         val done = CountDownLatch(1)
         var completed = false
-        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build()
+        val gesture = GestureDescription.Builder().apply { strokes.forEach(::addStroke) }.build()
+        val durationMs = strokes.maxOf { it.startTime + it.duration }
         val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) { completed = true; done.countDown() }
             override fun onCancelled(d: GestureDescription?) { done.countDown() }

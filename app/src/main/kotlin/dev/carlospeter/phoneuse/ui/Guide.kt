@@ -24,6 +24,8 @@ private val limits = listOf(
 )
 
 private val tools = listOf(
+    "Lock" to "lock the screen, ask you to unlock, then resume",
+    "Notifications, sound, brightness" to "only after you grant each one",
     "Screen" to "read it, screenshot, tap, swipe, type, system keys",
     "Apps" to "list, open, open links and settings pages",
     "Files (full control)" to "list, search, read, write, move, copy, delete, open",

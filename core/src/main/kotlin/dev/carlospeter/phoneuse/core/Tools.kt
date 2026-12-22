@@ -1,6 +1,7 @@
 package dev.carlospeter.phoneuse.core
 
-enum class Type { STRING, INTEGER, BOOLEAN }
+/** [STEPS] is a list of actions, each an object with `action` and that action's arguments. */
+enum class Type { STRING, INTEGER, BOOLEAN, STEPS }
 
 data class Param(val name: String, val type: Type, val description: String, val required: Boolean = false, val choices: List<String> = emptyList())
 
@@ -8,6 +9,9 @@ class Args(private val values: Map<String, Any?>) {
     fun string(name: String): String = values[name] as? String ?: ""
     fun int(name: String): Int? = (values[name] as? Number)?.toInt()
     fun flag(name: String, default: Boolean = false): Boolean = values[name] as? Boolean ?: default
+    fun steps(name: String): List<Map<String, Any?>> = (values[name] as? List<*>).orEmpty().map { step ->
+        (step as? Map<*, *>).orEmpty().entries.associate { it.key.toString() to it.value }
+    }
 }
 
 /** What a tool sends back. [image] is a base64 JPEG. */
@@ -30,6 +34,9 @@ class Tool(
     val exclusive: Boolean = true,
     val run: (Args) -> Output
 ) {
+    /** Touches or reads what is on screen, so it waits for the owner when the phone is locked. */
+    var needsUnlock = false
+
     /** Null when [values] match the parameters, else what is wrong. */
     fun check(values: Map<String, Any?>): String? {
         for (p in params) {
@@ -42,6 +49,7 @@ class Tool(
                 Type.STRING -> v is String
                 Type.INTEGER -> v is Long || v is Int || (v is Double && v % 1.0 == 0.0)
                 Type.BOOLEAN -> v is Boolean
+                Type.STEPS -> v is List<*> && v.all { it is Map<*, *> }
             }
             if (!ok) return "Argument ${p.name} must be ${p.type.name.lowercase()}"
             if (p.choices.isNotEmpty() && v !in p.choices) return "Argument ${p.name} must be one of ${p.choices}"
@@ -68,15 +76,25 @@ object Sensitive {
 object Phone {
     const val NAME = "phone"
 
+    private fun property(uses: List<Param>) = buildMap<String, Any?> {
+        put("type", uses.first().type.name.lowercase())
+        put("description", uses.map { it.description }.distinct().joinToString("; "))
+        if (uses.all { it.choices.isNotEmpty() }) put("enum", uses.flatMap { it.choices }.distinct())
+    }
+
     fun schema(actions: List<Tool>): Map<String, Any?> {
         val properties = LinkedHashMap<String, Any?>()
         properties["action"] = mapOf("type" to "string", "description" to "What to do", "enum" to actions.map { it.name })
-        for ((name, uses) in actions.flatMap { it.params }.groupBy { it.name }) {
-            properties[name] = buildMap<String, Any?> {
-                put("type", uses.first().type.name.lowercase())
-                put("description", uses.map { it.description }.distinct().joinToString("; "))
-                if (uses.all { it.choices.isNotEmpty() }) put("enum", uses.flatMap { it.choices }.distinct())
-            }
+        val params = actions.flatMap { it.params }.groupBy { it.name }
+        for ((name, uses) in params) {
+            if (uses.first().type != Type.STEPS) properties[name] = property(uses)
+        }
+        // Each step of a sequence takes the same arguments as a single call.
+        for ((name, uses) in params) {
+            if (uses.first().type == Type.STEPS) properties[name] = mapOf(
+                "type" to "array", "description" to uses.first().description,
+                "items" to mapOf("type" to "object", "properties" to LinkedHashMap(properties), "required" to listOf("action"))
+            )
         }
         val list = actions.joinToString("\n") { a ->
             val args = a.params.joinToString(", ") { if (it.required) it.name else "${it.name}?" }

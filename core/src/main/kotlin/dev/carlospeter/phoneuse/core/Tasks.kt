@@ -21,7 +21,9 @@ class TaskTracker(
     private val announce: (Task) -> Unit,
     private val changed: (List<Task>) -> Unit = {},
     restored: List<Task> = emptyList(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** True while work is waiting on the owner, such as an unlock, so silence does not mean the task ended. */
+    private val holding: () -> Boolean = { false }
 ) {
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "phoneuse-idle").apply { isDaemon = true } }
     private val tasks = ArrayList(restored)
@@ -49,17 +51,19 @@ class TaskTracker(
         val task = active() ?: return
         tasks[tasks.lastIndex] = task.copy(calls = (task.calls + call).takeLast(200))
         changed(history())
-        if (inFlight == 0) {
-            idle?.cancel(false)
-            val id = task.id
-            idle = timer.schedule({ expire(id) }, idleSeconds().coerceIn(1, 600).toLong(), TimeUnit.SECONDS)
-        }
+        if (inFlight == 0) arm(task.id)
+    }
+
+    private fun arm(id: Long) {
+        idle?.cancel(false)
+        idle = timer.schedule({ expire(id) }, idleSeconds().coerceIn(1, 600).toLong(), TimeUnit.SECONDS)
     }
 
     @Synchronized
     private fun expire(id: Long) {
         val task = active()?.takeIf { it.id == id } ?: return
         if (inFlight > 0) return
+        if (holding()) return arm(id)
         finish(task, "finished", "", reported = false)
     }
 

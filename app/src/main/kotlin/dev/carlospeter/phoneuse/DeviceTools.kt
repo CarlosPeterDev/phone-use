@@ -24,23 +24,32 @@ import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
 import dev.carlospeter.phoneuse.core.Type
 
-/** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
-class DeviceTools(private val context: Context, private val linux: Linux) {
-    private class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
+/** Actions that read or touch the screen, or open something on it. They wait while the phone is locked. */
+private val NEEDS_UNLOCK = setOf(
+    "open_app", "get_screen", "screenshot", "tap", "swipe", "type", "key", "settings", "open_url", "open_file", "install_app",
+    "uninstall_app", "request_access", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll", "press_key",
+    "clear_text", "append_text", "select_text", "get_element_details", "wait_for_element", "wait_for_text", "wait_for_screen_change",
+    "wait_for_app", "open_app_settings", "open_notification_shade", "open_quick_settings", "get_notifications",
+    "notification_action", "get_clipboard", "share_content"
+)
 
-    private var elements = emptyList<Element>()
-    private val app get() = context.applicationContext as App
+/** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
+class DeviceTools(internal val context: Context, private val linux: Linux) {
+    internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
+
+    @Volatile internal var elements = emptyList<Element>()
+    internal val app get() = context.applicationContext as App
 
     /** Screenshots are off until the owner allows them for the running session. */
-    private fun screenshotsAllowed() = BridgeService.state.value.screenshots || app.config.fullControl
+    internal fun screenshotsAllowed() = BridgeService.state.value.screenshots || app.config.fullControl
 
-    private fun hasService() = ScreenService.running.value != null
-    private fun paused() {
+    internal fun hasService() = ScreenService.running.value != null
+    internal fun paused() {
         if (BridgeService.state.value.paused) throw ToolException("paused", "The owner paused the session. Wait and try again later.")
     }
 
     /** The service, after checking that the phone can be acted on and the front app is not Phone Use itself. */
-    private fun service(): ScreenService {
+    internal fun service(): ScreenService {
         paused()
         val s = ScreenService.running.value
             ?: throw ToolException("accessibility_off", "Ask the owner to turn on Phone Use in Android's Accessibility settings")
@@ -52,35 +61,35 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
         return s
     }
 
-    private fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
+    internal fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
 
-    private fun ask(s: ScreenService?, what: String) {
+    internal fun ask(s: ScreenService?, what: String) {
         if (!app.config.askFirst) return
         if (s == null) throw ToolException("accessibility_off", "This needs the owner's approval, which needs screen control")
         if (!s.confirm(what)) throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
     }
 
     /** Asks first when the control looks consequential or belongs to system settings or the installer. */
-    private fun guard(s: ScreenService, label: String) {
+    internal fun guard(s: ScreenService, label: String) {
         val owner = front(s)
         val system = listOf("com.android.settings", "packageinstaller", "permissioncontroller", "com.android.vending").any { it in owner }
         if (system || Sensitive.needsConfirmation(label)) ask(s, "Press \"${label.ifBlank { "a control" }.take(60)}\" in ${appName(owner)}")
     }
 
-    private fun appName(pkg: String): String = runCatching {
+    internal fun appName(pkg: String): String = runCatching {
         context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg.ifEmpty { "the current app" })
 
-    private fun screenSize(): Pair<Int, Int> {
+    internal fun screenSize(): Pair<Int, Int> {
         val m = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
         context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(0).getRealMetrics(m)
         return m.widthPixels to m.heightPixels
     }
 
-    private fun px(x: Int, size: Int) = (x.coerceIn(0, 1000) / 1000f * (size - 1))
+    internal fun px(x: Int, size: Int) = (x.coerceIn(0, 1000) / 1000f * (size - 1))
 
-    private fun own(n: AccessibilityNodeInfo): String = if (n.isPassword) "" else
+    internal fun own(n: AccessibilityNodeInfo): String = if (n.isPassword) "" else
         (n.text?.takeIf { it.isNotBlank() } ?: n.contentDescription?.takeIf { it.isNotBlank() } ?: n.hintText ?: "").toString()
 
     private fun inner(n: AccessibilityNodeInfo, depth: Int): String = if (depth > 4) "" else buildString {
@@ -92,7 +101,7 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
         }
     }.trim()
 
-    private fun readScreen(s: ScreenService): String {
+    internal fun readScreen(s: ScreenService): String {
         val root = s.rootInActiveWindow ?: throw ToolException("no_window", "Android reports no readable window right now")
         val (w, h) = screenSize()
         val found = mutableListOf<Element>()
@@ -126,12 +135,22 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
         return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$lines"
     }
 
-    private fun element(id: Int): Element = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
+    internal fun element(id: Int): Element = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
         ?: throw ToolException("stale_element", "That element is gone. Call get_screen again.")
 
-    private fun settle() = Thread.sleep(500)
+    /** Presses the keyboard's enter key, asking first unless the field is a search or address box. */
+    internal fun submit(s: ScreenService, node: AccessibilityNodeInfo, text: String) {
+        if (Build.VERSION.SDK_INT < 30) throw ToolException("unsupported", "Pressing enter needs Android 11; tap the button instead.")
+        val search = "${node.hintText} ${node.viewIdResourceName} ${node.contentDescription}".lowercase()
+        if (listOf("search", "url", "address", "بحث").none { it in search }) ask(s, "Submit this text in ${appName(front(s))}:\n${text.take(120)}")
+        if (!node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+            throw ToolException("failed", "The field did not accept enter")
+        }
+    }
 
-    private fun done(s: ScreenService, text: String): Output {
+    internal fun settle() = Thread.sleep(500)
+
+    internal fun done(s: ScreenService, text: String): Output {
         settle()
         return Output("$text Front app: ${appName(front(s))}.")
     }
@@ -145,18 +164,18 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
         s.gesture(Path().apply { moveTo(px, py) }, if (long) 700 else 60)
     }
 
-    private fun launchable() = context.packageManager
+    internal fun launchable() = context.packageManager
         .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         .map { it.loadLabel(context.packageManager).toString() to it.activityInfo.packageName }
         .filter { it.second != context.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
 
-    private fun full() {
+    internal fun full() {
         paused()
         if (!app.config.fullControl) throw ToolException("full_control_off", "The owner has to switch on Full control in Phone Use settings")
     }
 
     /** A file or folder in shared storage, after checking that the owner allows it. */
-    private fun file(path: String, mustExist: Boolean = true): File {
+    internal fun file(path: String, mustExist: Boolean = true): File {
         full()
         if (!Storage.allowed(context)) throw ToolException("no_storage", "All files access is off. Use action request_access with access=all_files.")
         val f = Storage.resolve(path)
@@ -166,23 +185,25 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
 
     private fun describe(f: File) = if (f.isDirectory) "${f.name}/" else "${f.name} (${f.length()} bytes)"
 
-    private fun shared(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
+    internal fun shared(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
 
-    private fun screen(): ScreenService = ScreenService.running.value
+    internal fun screen(): ScreenService = ScreenService.running.value
         ?: throw ToolException("accessibility_off", "Screen control is off")
 
-    private fun launch(intent: Intent) {
+    internal fun launch(intent: Intent) {
         // An enabled accessibility service may start activities from the background.
         screen().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Thread.sleep(1200)
     }
 
-    private val x = Param("x", Type.INTEGER, "Horizontal position, 0-1000")
-    private val y = Param("y", Type.INTEGER, "Vertical position, 0-1000")
+    internal val x = Param("x", Type.INTEGER, "Horizontal position, 0-1000")
+    internal val y = Param("y", Type.INTEGER, "Vertical position, 0-1000")
     private val path = Param("path", Type.STRING, "File or folder in shared storage, such as Download/a.txt", required = true)
     private val to = Param("to", Type.STRING, "Destination path", required = true)
 
-    fun all(): List<Tool> = listOf(
+    fun all(): List<Tool> = (basic() + more()).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
+
+    private fun basic(): List<Tool> = listOf(
         Tool("device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
             val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             val (w, h) = screenSize()
@@ -269,14 +290,7 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
             if (node.isPassword) throw ToolException("blocked", "Phone Use does not type into password fields")
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, a.string("text")) }
             if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw ToolException("failed", "The field did not accept text")
-            if (a.flag("submit")) {
-                if (Build.VERSION.SDK_INT < 30) throw ToolException("unsupported", "Text was typed. Pressing enter needs Android 11; tap the button instead.")
-                val search = "${node.hintText} ${node.viewIdResourceName} ${node.contentDescription}".lowercase()
-                if (listOf("search", "url", "address", "بحث").none { it in search }) ask(s, "Submit this text in ${appName(front(s))}:\n${a.string("text").take(120)}")
-                if (!node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
-                    throw ToolException("failed", "Text was typed but enter was not accepted")
-                }
-            }
+            if (a.flag("submit")) submit(s, node, a.string("text"))
             done(s, "Typed.")
         },
         Tool("key", "Press a system key.",
@@ -424,7 +438,7 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
         },
         Tool("request_access", "Open the Android page where a missing permission is switched on.",
             listOf(Param("access", Type.STRING, "Which one", required = true,
-                choices = listOf("all_files", "install_apps", "notifications", "battery", "developer_options")))) { a ->
+                choices = listOf("all_files", "install_apps", "notifications", "battery", "developer_options", "notification_access", "write_settings")))) { a ->
             paused()
             val pkg = Uri.parse("package:${context.packageName}")
             launch(when (a.string("access")) {
@@ -433,6 +447,8 @@ class DeviceTools(private val context: Context, private val linux: Linux) {
                 "install_apps" -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg)
                 "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 "battery" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+                "notification_access" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                "write_settings" -> Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg)
                 else -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             })
             Output("The page is open. Use get_screen and tap, or ask the owner to switch it on.")

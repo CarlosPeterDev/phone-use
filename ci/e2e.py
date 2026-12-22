@@ -143,7 +143,11 @@ def approval(mcp):
 def full_control(mcp, apk):
     err, text, _ = mcp.call("linux", command="id")
     check(err and "full_control_off" in text, "Linux is off until full control is on", text[:60])
-    adb("shell", "appops", "set", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
+    if API >= 30:
+        adb("shell", "appops", "set", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
+    else:
+        adb("shell", "pm", "grant", PKG, "android.permission.READ_EXTERNAL_STORAGE")
+        adb("shell", "pm", "grant", PKG, "android.permission.WRITE_EXTERNAL_STORAGE")
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
     send("--es full yes")
     time.sleep(3)
@@ -179,9 +183,158 @@ def full_control(mcp, apk):
     mcp.call("key", key="home")
 
 
+def owner_unlocks():
+    """What the owner does at the lock screen. Only the test knows this emulator's PIN; the app never does."""
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    time.sleep(1)
+    adb("shell", "wm", "dismiss-keyguard")
+    time.sleep(1.5)
+    adb("shell", "input", "text", "1234")
+    adb("shell", "input", "keyevent", "66")
+    time.sleep(2)
+
+
+def has(mcp, name, action, expect="", error=False, **arguments):
+    err, text, _ = mcp.call(action, **arguments)
+    check(err == error and expect in text, name, text[:90].replace("\n", " "))
+    return text
+
+
+def element_of(screen, pattern):
+    found = re.search(r"\[(\d+)\][^\n]*(?:" + pattern + ")", screen)
+    return int(found.group(1)) if found else None
+
+
+def more_actions(mcp):
+    send("--es ask no")
+    mcp.call("press_key", key="home")
+    for action, arguments in (
+        ("double_tap", {"x": 500, "y": 450}), ("long_press", {"x": 500, "y": 450}),
+        ("drag_drop", {"x1": 300, "y1": 500, "x2": 700, "y2": 500}), ("draw_path", {"points": "200,300 500,500 800,300"}),
+        ("multi_touch", {"points": "400,400 300,300; 600,600 700,700"}), ("scroll", {"direction": "down"}),
+        ("scroll", {"direction": "up"}),
+    ):
+        has(mcp, action, action, **arguments)
+        mcp.call("press_key", key="home")
+    mcp.call("open_app", app="Settings")
+    has(mcp, "wait_for_app", "wait_for_app", "in front", app="Settings")
+    has(mcp, "get_foreground_app", "get_foreground_app", "com.android.settings")
+    screen = mcp.call("get_screen")[1]
+    has(mcp, "get_element_details", "get_element_details", "bounds:", element=1)
+    search = element_of(screen, "[Ss]earch")
+    if search:
+        mcp.call("tap", element=search)
+        time.sleep(3)
+    field = element_of(mcp.call("get_screen")[1], "editable")
+    check(field is not None, "a text field to type in")
+    if field:
+        has(mcp, "type", "type", element=field, text="batt")
+        mcp.call("get_screen")
+        has(mcp, "append_text", "append_text", text="ery")
+        has(mcp, "appended text is on screen", "wait_for_text", "on screen", text="battery", timeout=5)
+        mcp.call("get_screen")
+        has(mcp, "select_text", "select_text", "Selected")
+        has(mcp, "wait_for_element", "wait_for_element", "Found element", query="battery", timeout=5)
+        mcp.call("get_screen")
+        has(mcp, "clear_text", "clear_text", "Cleared")
+    has(mcp, "waiting for absent text times out", "wait_for_text", "timeout", error=True, text="zzqqnothing", timeout=2)
+    out = []
+    t = threading.Thread(target=lambda: out.append(mcp.call("wait_for_screen_change", timeout=20)))
+    t.start()
+    time.sleep(2)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    t.join(40)
+    check(bool(out) and not out[0][0], "wait_for_screen_change")
+    has(mcp, "app_info", "app_info", "version", app="Settings")
+    has(mcp, "open_app_settings", "open_app_settings", "Opened", app="Settings")
+    has(mcp, "open_notification_shade", "open_notification_shade")
+    mcp.call("press_key", key="back")
+    has(mcp, "open_quick_settings", "open_quick_settings")
+    mcp.call("press_key", key="home")
+    has(mcp, "volume_control", "volume_control", "media volume is", level=40)
+    has(mcp, "volume keys", "press_key", key="volume_up")
+    has(mcp, "brightness needs permission", "brightness_control", "not_allowed", error=True, level=50)
+    adb("shell", "appops", "set", PKG, "WRITE_SETTINGS", "allow")
+    time.sleep(1)
+    has(mcp, "brightness_control", "brightness_control", "Brightness is", level=50)
+    has(mcp, "get_device_state", "get_device_state", "locked: false")
+    has(mcp, "get_capabilities", "get_capabilities", "screen control")
+    has(mcp, "get_task_status", "get_task_status", "Held until unlock: nothing")
+    has(mcp, "share_content", "share_content", "share screen", text="hello from the test")
+    mcp.call("press_key", key="back")
+    err, text, _ = mcp.call("get_clipboard")
+    check(not err or "unsupported" in text, "get_clipboard answers or says why not", text[:90])
+    has(mcp, "notifications need access first", "get_notifications", "no_notification_access", error=True)
+    adb("shell", "cmd", "notification", "allow_listener", PKG + "/dev.carlospeter.phoneuse.PhoneNotifications")
+    adb("shell", "cmd notification post -t 'E2E title' e2e 'Your code is 482913'")
+    time.sleep(3)
+    text = has(mcp, "get_notifications", "get_notifications", "E2E title")
+    check("482913" not in text, "one-time codes are hidden")
+    number = re.search(r"^(\d+)\.[^\n]*E2E title", text, re.M)
+    if number:
+        has(mcp, "notification_action dismiss", "notification_action", "Done", id=int(number.group(1)), op="dismiss")
+        time.sleep(2)
+        check("E2E title" not in mcp.call("get_notifications")[1], "the notification is gone")
+    has(mcp, "run_sequence", "run_sequence", "Step 2 get_foreground_app",
+        steps=[{"action": "press_key", "key": "home"}, {"action": "get_foreground_app"}])
+    send("--es ask yes")
+    mcp.call("press_key", key="home")
+
+
+def locking(mcp):
+    adb("shell", "locksettings", "set-pin", "1234")
+    mcp.call("press_key", key="home")
+    has(mcp, "lock_device", "lock_device", "Locked", )
+    has(mcp, "lock detected", "get_device_state", "locked: true")
+    has(mcp, "screen actions are held while locked", "open_app", "device_locked", error=True, app="Settings")
+    has(mcp, "work is held", "get_task_status", "Held until unlock: open_app")
+    has(mcp, "unlock_device only asks", "unlock_device", "user_action_required")
+    check("Unlock your phone" in adb("shell", "dumpsys", "notification", "--noredact"), "unlock notification posted")
+    has(mcp, "wait_for_unlock times out", "wait_for_unlock", "timeout", error=True, timeout=3)
+    out = []
+    t = threading.Thread(target=lambda: out.append(mcp.call("wait_for_unlock", timeout=45)))
+    t.start()
+    time.sleep(3)
+    check(not out, "still waiting while locked")
+    owner_unlocks()
+    t.join(60)
+    check(bool(out) and not out[0][0] and "Resumed" in out[0][1], "the held action resumes after unlock", out[0][1][:90].replace("\n", " ") if out else "")
+    time.sleep(2)
+    has(mcp, "the resumed action really ran", "get_foreground_app", "com.android.settings")
+
+    mcp.call("lock_device")
+    mcp.call("open_app", app="Settings")
+    out = []
+    t = threading.Thread(target=lambda: out.append(mcp.call("wait_for_unlock", timeout=45)))
+    t.start()
+    time.sleep(2)
+    http(mcp.base + "/mcp", {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}}, mcp.headers)
+    t.join(30)
+    check(bool(out) and "cancelled" in out[0][1], "cancellation", out[0][1][:90] if out else "")
+    has(mcp, "cancelled work is dropped", "get_task_status", "Held until unlock: nothing")
+    owner_unlocks()
+
+    adb("logcat", "-c")
+    send("--es locktest yes")
+    time.sleep(2)
+    adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+    time.sleep(5)
+    owner_unlocks()
+    time.sleep(3)
+    send("")
+    time.sleep(2)
+    steps = re.findall(r"locktest=(\S+)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+    check(bool(steps) and steps[-1] == "PASSED", "Test Lock Recovery passes", steps[-1] if steps else "no status")
+    shot("lock-recovery", "lock")
+    adb("shell", "locksettings", "clear", "--old", "1234")
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
+    global API
+    API = int(adb("shell", "getprop", "ro.build.version.sdk").strip())
+    check(True, "Android API", str(API))
     apk = [f for f in os.listdir("dist") if f.endswith("-dev.apk")][0]
     print(adb("install", "-r", "dist/" + apk))
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
@@ -239,7 +392,10 @@ def main():
     send("--es screenshots yes")
     time.sleep(2)
     err, text, image = mcp.call("screenshot")
-    check(not err and bool(image), "screenshot after consent", text[:80])
+    if API >= 30:
+        check(not err and bool(image), "screenshot after consent", text[:80])
+    else:
+        check(err and "unsupported" in text, "screenshot says it needs Android 11", text[:80])
     if image:
         open("out/screenshots/ai-view.jpg", "wb").write(base64.b64decode(image))
     check(not mcp.call("key", key="home")[0], "press_key home")
@@ -251,6 +407,8 @@ def main():
     check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "completion notification posted")
     approval(mcp)
     full_control(mcp, apk)
+    more_actions(mcp)
+    locking(mcp)
     mcp.call("device_info")
     time.sleep(26)
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")

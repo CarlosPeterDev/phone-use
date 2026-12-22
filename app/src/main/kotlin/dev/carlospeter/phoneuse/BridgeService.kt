@@ -84,7 +84,7 @@ class BridgeService : Service() {
         val mcp = Mcp(
             DeviceTools(this, system).all(), app.oauth, app.tracker,
             { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log,
-            localToken = { local }
+            localToken = { local }, gate = app.gate
         )
         val s = HttpServer(mcp::handle)
         val port = try {
@@ -180,6 +180,7 @@ class BridgeService : Service() {
         server?.stop()
         server = null
         network?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        app.gate.cancel()
         app.tracker.stop()
         linux?.stopAll()
         state.value = Session()

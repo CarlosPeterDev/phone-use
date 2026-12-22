@@ -37,7 +37,8 @@ AI client ──HTTPS──▶ Cloudflare Quick Tunnel ──▶ cloudflared (bu
 
 - **Transport:** Streamable HTTP in JSON-only mode (`GET /mcp` is 405), because Quick Tunnels [do not carry SSE](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
 - **Auth:** OAuth 2.1 with dynamic registration and PKCE, approved with your password; or a bearer token for clients that set headers. See the [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
-- **One tool, `phone`,** with an `action` argument, so a client that asks permission per tool asks once: screen reading, screenshots, tap, swipe, type, keys, apps, links, settings pages, and a task report.
+- **One tool, `phone`,** with an `action` argument, so a client that asks permission per tool asks once: screen reading and gestures, text editing, waits, apps, links, settings, notifications, volume, brightness, sequences, lock, and a task report.
+- **Lock and resume:** it can lock the phone, ask you to unlock with Android's own lock screen, and then continue. It never sees or types your PIN.
 - **Full control** (off by default, one switch): all files (search, read, write, move, copy, delete, open), install or uninstall apps through Android's screens, and an Alpine Linux with your storage at `/sdcard`, where `phone '{"action":"get_screen"}'` drives the phone from scripts.
 - **No root:** other apps' private data and protected system parts stay closed.
 - **When a task ends** you get a notification with sound, and optionally a spoken "Task finished".

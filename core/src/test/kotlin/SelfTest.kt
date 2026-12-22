@@ -137,6 +137,73 @@ fun main() {
     check(!Updates.mayInstall("a", "a", setOf("11"), setOf("22")), "other signer refused")
 
     server.stop()
+    lockChecks(store, password)
     println("All $checks checks passed")
     exitProcess(0)
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun lockChecks(store: Store, password: String) {
+    var locked = false
+    var now = 0L
+    var asked = false
+    val gate = LockGate({ locked }, { asked = it }, { System.currentTimeMillis() + now }, pollMs = 20)
+    val ran = mutableListOf<String>()
+    fun act(name: String) = Tool(name, name, listOf(Param("text", Type.STRING, "t"))) { ran += "$name ${it.string("text")}".trim(); Output("ok") }
+        .also { it.needsUnlock = true }
+    val tracker = TaskTracker({ 1 }, {}, holding = { gate.pending().isNotEmpty() })
+    val mcp = Mcp(listOf(act("tap"), act("type")), OAuth(store, { password }), tracker, { null }, { null }, "t",
+        localToken = { "t" }, gate = gate)
+    fun rpc(method: String, params: String, id: Boolean = true) = mcp.handle(
+        Request("POST", "/mcp", emptyMap(), mapOf("authorization" to "Bearer t"),
+            """{"jsonrpc":"2.0",${if (id) "\"id\":1," else ""}"method":"$method","params":$params}""".toByteArray())
+    ).body.toString(Charsets.UTF_8)
+    fun phone(args: String) = rpc("tools/call", """{"name":"phone","arguments":$args}""")
+
+    check(phone("""{"action":"tap"}""").contains("ok") && ran == listOf("tap"), "runs while unlocked")
+    locked = true
+    ran.clear()
+    check(phone("""{"action":"tap"}""").contains("device_locked") && ran.isEmpty(), "lock detected")
+    check(asked && gate.pending().size == 1, "owner asked and work held")
+    check(phone("""{"action":"get_task_status"}""").contains("Held until unlock: tap"), "status shows held work")
+    check(gate.take().isEmpty() && gate.pending().size == 1, "nothing is handed out while locked")
+    check(phone("""{"action":"wait_for_unlock","timeout":1}""").contains("timeout") && gate.pending().size == 1, "timeout keeps the work")
+    Thread.sleep(1500)
+    check(tracker.history().last().status == null, "a held task is not announced as finished")
+
+    var reply = ""
+    var waiting = Thread { reply = phone("""{"action":"wait_for_unlock","timeout":10}""") }.apply { start() }
+    Thread.sleep(200)
+    check(ran.isEmpty(), "nothing runs before the unlock")
+    locked = false
+    waiting.join(5000)
+    check(reply.contains("Resumed") && ran == listOf("tap") && gate.pending().isEmpty() && !asked, "resumed once after unlock")
+
+    locked = true
+    ran.clear()
+    phone("""{"action":"type","text":"a"}""")
+    waiting = Thread { reply = phone("""{"action":"wait_for_unlock","timeout":10}""") }.apply { start() }
+    Thread.sleep(200)
+    rpc("notifications/cancelled", "{}", id = false)
+    waiting.join(5000)
+    check(reply.contains("cancelled") && gate.pending().isEmpty(), "cancellation")
+    locked = false
+    check(ran.isEmpty(), "cancelled work never runs")
+
+    locked = true
+    val sequence = """{"action":"run_sequence","steps":[{"action":"tap"},{"action":"type","text":"b"}]}"""
+    check(phone(sequence).contains("held") && gate.pending().size == 2, "a sequence is held")
+    locked = false
+    check(phone("""{"action":"wait_for_unlock"}""").contains("Step 2 type") && ran == listOf("tap", "type b"), "a sequence resumes in order")
+
+    locked = true
+    phone("""{"action":"tap"}""")
+    now += LockGate.KEEP_MS + 1
+    check(gate.pending().isEmpty(), "stale work is dropped")
+    locked = false
+    ran.clear()
+    check(phone("""{"action":"run_sequence","steps":[{"action":"tap"},{"action":"nope"}]}""").contains("Step 2") && ran.isEmpty(), "steps are checked first")
+    check(phone("""{"action":"run_sequence","steps":[{"action":"run_sequence","steps":[]}]}""").contains("cannot be part"), "no nesting")
+    val schema = (Json.obj(rpc("tools/list", "{}"))["result"] as Map<String, Any?>).toString()
+    check(schema.contains("steps") && schema.contains("wait_for_unlock") && schema.contains("items"), "new actions are discoverable")
 }

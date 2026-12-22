@@ -717,3 +717,32 @@ Require: when the tunnel restarts and the hostname changes, the app must show a 
 
 **B6. State the other real limits in the same place.**
 Require: the intro and Help both state that Phone Use needs the Accessibility service and a visible ongoing session; that it cannot run forever in the background; that screenshots need explicit consent each session; that sensitive or irreversible actions require confirmation; and that the app is distributed outside Google Play, so Android may show install warnings and Play Protect must not be disabled.
+
+
+## Device control requirements (added 2026-12-22)
+
+Every capability is an `action` of the single MCP tool `phone`; no second tool is ever added.
+
+**Actions added:** double_tap, long_press, drag_drop, draw_path, multi_touch, scroll, press_key, clear_text, append_text,
+select_text, get_element_details, wait_for_element, wait_for_text, wait_for_screen_change, wait_for_app, get_foreground_app,
+app_info, open_app_settings, get_device_state, open_notification_shade, open_quick_settings, get_notifications,
+notification_action, get_clipboard, share_content, volume_control, brightness_control, get_capabilities, get_task_status,
+wait_for_unlock, run_sequence, lock_device, unlock_device. Earlier actions keep their names and arguments.
+
+**Lock and unlock**
+
+- `lock_device` uses the Accessibility lock action and reports success only once Android reports the phone locked.
+- `unlock_device` never unlocks. It asks the owner to use Android's own lock screen and returns `user_action_required`.
+- An action that needs the screen while locked is held (10 minutes) and returns `device_locked`. `wait_for_unlock` waits
+  (up to 60 s per call), then runs the held work only after Android confirms the unlock. It reports timeout and
+  cancellation. Pausing, stopping, the notification's Cancel task button and `notifications/cancelled` drop held work.
+- `run_sequence` runs up to 15 steps through the same checks and approvals; steps left when the phone locks are held.
+
+**Security boundary:** no recording, storing, sending or replaying of a PIN, pattern or password; no attempt to bypass
+Keyguard or biometrics.
+
+**Lock recovery test:** Settings, Lock recovery, Test Lock Recovery: the owner locks and unlocks by hand and a held test
+task must resume.
+
+**Other limits:** notifications need Android's Notification access and one-time codes are hidden; brightness needs
+"Modify system settings"; Android normally refuses clipboard reads to apps that are not in front.

@@ -3,6 +3,7 @@ package dev.carlospeter.phoneuse
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import dev.carlospeter.phoneuse.core.LockGate
 import dev.carlospeter.phoneuse.core.OAuth
 import dev.carlospeter.phoneuse.core.Store
 import dev.carlospeter.phoneuse.core.TaskTracker
@@ -14,6 +15,9 @@ class App : Application() {
     lateinit var tracker: TaskTracker
         private set
     lateinit var oauth: OAuth
+        private set
+    /** Work waiting for the owner to unlock the phone. */
+    lateinit var gate: LockGate
         private set
     val tasks = MutableStateFlow<List<dev.carlospeter.phoneuse.core.Task>>(emptyList())
     private lateinit var announcer: Announcer
@@ -28,11 +32,13 @@ class App : Application() {
             // A task cut off by process death never gets a result of its own.
             .map { if (it.status == null) it.copy(status = "stopped", ended = it.started) else it }
         tasks.value = restored
+        gate = LockGate({ Lock.locked(this) }, { Lock.tellOwner(this, it) })
         tracker = TaskTracker(
             idleSeconds = { config.idleSeconds },
             announce = announcer::announce,
             changed = { tasks.value = it; config.taskHistory = TaskTracker.encode(it) },
-            restored = restored
+            restored = restored,
+            holding = { gate.pending().isNotEmpty() }
         )
         oauth = OAuth(object : Store {
             override fun load() = config.oauthState

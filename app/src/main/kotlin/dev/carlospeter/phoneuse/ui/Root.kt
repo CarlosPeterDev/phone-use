@@ -37,7 +37,7 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
         }
         return@PhoneUseTheme
     }
-    BackHandler(screen != "home") { go(if (screen == "help" || screen == "updates") "settings" else "home") }
+    BackHandler(screen != "home") { go(if (screen in listOf("help", "updates", "lock")) "settings" else "home") }
     Scaffold(bottomBar = {
         NavigationBar {
             tabs.forEach { (id, label) ->
@@ -58,6 +58,7 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
                 "settings" -> SettingsScreen(resumes, go)
                 "help" -> Help { go("connect") }
                 "updates" -> Updates(resumes)
+                "lock" -> LockRecoveryScreen(resumes)
                 else -> Home(resumes, go)
             }
         }

@@ -118,6 +118,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34, 35]
     permissions:
       contents: write
     steps:
@@ -131,7 +135,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
@@ -139,17 +143,17 @@ jobs:
           script: python3 ci/e2e.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: emulator, path: out/ }
+        with: { name: "emulator-${{ matrix.api }}", path: out/ }
       - name: Keep the evidence
         if: always() && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out 2>/dev/null || exit 0
-          git init -q -b ci-evidence
+          git init -q -b "ci-evidence-${{ matrix.api }}"
           git add -A
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Evidence from run $GITHUB_RUN_NUMBER ($GITHUB_SHA)"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" ci-evidence
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "ci-evidence-${{ matrix.api }}"
 
   release:
     needs: [build, emulator]

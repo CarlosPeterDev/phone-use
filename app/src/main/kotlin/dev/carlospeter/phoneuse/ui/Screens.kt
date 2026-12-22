@@ -183,6 +183,7 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             }
             Secondary("Update center") { go("updates") }
         }
+        Secondary("Lock recovery") { go("lock") }
         Secondary("Help and limitations") { go("help") }
         Note("Phone Use ${BuildConfig.VERSION_NAME} · open source (MIT)")
     }

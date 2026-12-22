@@ -1,0 +1,46 @@
+PASS  accessibility service connects
+PASS  session starts 8765
+PASS  quick tunnel gives an address https://thinkpad-blocked-placing-production.trycloudflare.com
+PASS  unauthenticated request is challenged
+PASS  discovery
+PASS  dynamic registration 201
+PASS  password consent redirects 302
+PASS  token exchange 200
+PASS  initialize 200
+PASS  a single tool ['phone']
+PASS  cannot read Phone Use's own screen blocked: Phone Use's own screens cannot be read or controlle
+PASS  open_app Opened Settings. Call get_screen to see it.
+PASS  get_screen reads Settings App: Settings (com.android.settings) Coordinates are 0-1000. [1] ScrollView "" a
+PASS  swipe
+PASS  screenshot refused without consent
+PASS  screenshot after consent Screenshot of Settings.
+PASS  press_key home
+PASS  report_task_status
+PASS  completion notification posted
+PASS  an unanswered request is denied denied: The owner did not allow this. Do not retry it; ask t
+PASS  Allow button is on screen
+PASS  Allow lets the press through Pressed "Search settings". Front app: com.google.android.set
+PASS  Linux is off until full control is on full_control_off: The owner has to switch on Full control in
+PASS  write a file
+PASS  move into a new folder
+PASS  read it back
+PASS  list
+PASS  cannot leave shared storage
+PASS  Linux runs and sees phone storage exit code 0 3.25.1 x86_64 hello
+PASS  Linux cannot see the app's private files exit code 1 ls: /data/data/dev.carlospeter.phoneuse.dev/shared_prefs: No such fi
+PASS  Linux installs a program and runs it exit code 0 42
+PASS  a Linux script controls the phone exit code 0 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Google sdk_gphone64_
+PASS  background job Started job 1. Check it with action job.
+PASS  stop the job
+PASS  the installer opens after Allow The installer is open. Call get_screen and press Install.
+PASS  idle fallback announces the end
+PASS  public address answers /health through Cloudflare
+PASS  unauthenticated request is challenged
+PASS  discovery
+PASS  dynamic registration 201
+PASS  password consent redirects 302
+PASS  token exchange 200
+PASS  initialize 200
+PASS  tool call through the tunnel Google sdk_gphone64_x86_64, Android 14, battery 100%, screen 1080x2400. Screen c
+PASS  the app's own check reached its public address
+PASS  session stops

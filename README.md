@@ -15,6 +15,8 @@ Let the AI app you already use operate your Android phone through one MCP tool �
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-6478FF?style=for-the-badge" alt="MIT licence"></a>
 </p>
 
+<p>⭐ <strong>If you like Phone Use, please consider giving this repository a star!</strong></p>
+
 <p>
   <a href="https://github.com/CarlosPeterDev/phone-use/releases/latest"><strong>⬇ Download APK</strong></a>
   &nbsp;·&nbsp;

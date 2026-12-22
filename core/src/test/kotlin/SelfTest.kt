@@ -141,6 +141,9 @@ fun main() {
     check(rpc("tools/list").status == 401, "revoked")
     check(Sensitive.needsConfirmation("Send") && Sensitive.needsConfirmation("إرسال") && !Sensitive.needsConfirmation("Sender name"), "sensitive labels")
     check(Updates.parse("""{"tag_name":"v2.1.0","assets":[{"name":"a.apk","browser_download_url":"https://github.com/o/r/releases/download/v2.1.0/a.apk"}]}""", "o/r", "2.0.0") != null, "update found")
+    fun release(tag: String, body: String) = """{"tag_name":"$tag","body":"$body","assets":[{"name":"a.apk","browser_download_url":"https://github.com/o/r/releases/download/$tag/a.apk"}]}"""
+    val two = Updates.parseList("[" + release("v2.1.0", "Fixed:\\n- one") + "," + release("v2.2.0", "What's new:\\n- two") + "]", "o/r", "2.0.0")
+    check(two?.tag == "v2.2.0" && two.notes == "v2.2.0\nWhat's new:\n•  two\n\nv2.1.0\nFixed:\n•  one", "notes of every skipped version")
     check(Updates.parse("""{"tag_name":"v2.1.0","prerelease":true,"assets":[]}""", "o/r", "2.0.0") == null, "prerelease ignored")
     check(!Updates.mayInstall("a", "a", setOf("11"), setOf("22")), "other signer refused")
 

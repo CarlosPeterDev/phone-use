@@ -753,7 +753,7 @@ withholds such notifications itself); brightness needs
 | | Claude | ChatGPT | Gemini |
 |---|---|---|---|
 | Add at | claude.ai/customize/connectors | chatgpt.com/plugins | gemini.google.com/apps |
-| Who | all plans (free: one connector) | paid plans, web | personal account, 18+, US, English |
+| Who | all plans (free: one connector) | website only; free may work, OpenAI lists paid plans | personal account, 18+, US, English |
 | Sign-in used here | OAuth with dynamic registration, or bearer token | OAuth with dynamic registration (no static tokens) | OAuth with dynamic registration |
 | Return address | claude.ai/api/mcp/auth_callback | chatgpt.com/connector_platform_oauth_redirect or /connector/oauth/{id} | oauth-redirect.googleusercontent.com |
 

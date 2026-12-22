@@ -99,6 +99,7 @@ jobs:
           if [ "$SIGNED" = true ]; then
             cp app/build/outputs/apk/release/app-release.apk "dist/$name.apk"
             cp app/build/outputs/bundle/release/app-release.aab "dist/$name.aab"
+            if [ -n "$RELEASE" ]; then python3 ci/release-notes.py "$RELEASE" > dist/NOTES.md; fi
             expected=$(tr -d ' \r\n' < signing/official-cert-sha256.txt)
             apk=$("$tools/apksigner" verify --print-certs "dist/$name.apk" | grep -m1 'certificate SHA-256' | awk '{print $NF}')
             jarsigner -verify "dist/$name.aab" > /dev/null
@@ -175,6 +176,6 @@ jobs:
           case "$RELEASE" in *-*) flags="--prerelease --latest=false" ;; esac
           (cd dist && sha256sum "PhoneUse-$RELEASE.apk" "PhoneUse-$RELEASE.aab" > SHA256SUMS.txt)
           gh release create "$RELEASE" "dist/PhoneUse-$RELEASE.apk" "dist/PhoneUse-$RELEASE.aab" dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Phone Use $RELEASE" --generate-notes $flags
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Phone Use $RELEASE" --notes-file dist/NOTES.md $flags
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE" --jq '.assets|map(.name)'
           echo "Latest is now: $(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)"

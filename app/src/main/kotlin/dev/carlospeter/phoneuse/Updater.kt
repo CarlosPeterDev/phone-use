@@ -193,7 +193,7 @@ class CheckWorker(context: Context, params: WorkerParameters) : Worker(context, 
             return Result.success()
         }
         val update = runCatching { Updater.check(applicationContext) }.getOrElse { return Result.retry() } ?: return Result.success()
-        Updater.notify(applicationContext, "Phone Use ${update.tag} is available", "Read the notes and download it.")
+        Updater.notify(applicationContext, "Phone Use ${update.tag} is available", "Tap to see what is new and fixed.")
         return Result.success()
     }
 }

@@ -29,9 +29,9 @@ import java.util.Date
 internal class Assistant(val id: String, val name: String, val page: String, val who: String)
 
 internal val assistants = listOf(
-    Assistant("claude", "Claude", "https://claude.ai/customize/connectors", "All plans; the free plan allows one custom connector."),
-    Assistant("gemini", "Gemini", "https://gemini.google.com/apps", "Personal account, age 18+, in the US, History on, English."),
-    Assistant("chatgpt", "ChatGPT", "https://chatgpt.com/plugins", "Paid plans, on the web. Some plans may only allow reading, not actions.")
+    Assistant("claude", "Claude", "https://claude.ai/customize/connectors", "Website or phone app (beta). Free plan allows one custom connector."),
+    Assistant("gemini", "Gemini", "https://gemini.google.com/apps", "Website only. Personal account, age 18+, in the US, History on, English."),
+    Assistant("chatgpt", "ChatGPT", "https://chatgpt.com/plugins", "Website only. May work on a free account; OpenAI lists paid plans, so yours may differ.")
 )
 
 /** Opens a web page in a browser, not in an app that claims the link. */
@@ -281,7 +281,7 @@ internal fun Updates(resumes: Int) {
         if (status.isNotEmpty()) Note(status)
         update?.let { u ->
             Panel("Phone Use ${u.tag}") {
-                Note(u.notes.take(1500).ifBlank { "No release notes." })
+                Note(u.notes.take(4000).ifBlank { "No release notes." })
                 if (pending == null) Primary("Download now") { Updater.download(context) }
                 Secondary("Later") { update = null }
             }

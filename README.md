@@ -70,15 +70,15 @@ Each provider has its own availability rules. The information below was checked 
 
 | AI client | Where to add the connector | Availability |
 |:--|:--|:--|
-| **Claude** | [Connectors](https://claude.ai/customize/connectors) → **+** → Add custom connector | All plans; Free allows one custom connector |
-| **ChatGPT** | [Plugins](https://chatgpt.com/plugins) → **+** → Add custom MCP server | Paid plans, on the web; some plans may be read-only |
-| **Gemini** | [Connected Apps](https://gemini.google.com/apps) → Custom apps → Add | Personal account, 18+, US, History on, English |
+| **Claude** | [Connectors](https://claude.ai/customize/connectors) → **+** → Add custom connector | Website or phone app (beta). All plans; Free allows one |
+| **ChatGPT** | [Plugins](https://chatgpt.com/plugins) → **+** → Add custom MCP server | **Website only.** May work on Free; OpenAI lists paid plans |
+| **Gemini** | [Connected Apps](https://gemini.google.com/apps) → Custom apps → Add | **Website only.** Personal account, 18+, US, History on, English |
 
 ### What to choose
 
 Start a session first, and copy the address ending in `/mcp`. All three sign in with your Phone Use password.
 
-**Claude** (web or desktop; then usable in the phone app)
+**Claude** (claude.ai, desktop, or the Claude phone app, where adding is in beta)
 
 1. Open [Connectors](https://claude.ai/customize/connectors) → **Add custom connector**.
 2. **MCP server URL:** your address.
@@ -86,14 +86,16 @@ Start a session first, and copy the address ending in `/mcp`. All three sign in 
 4. **OAuth client:** `Register automatically`. Do not choose `Claude's published identity` (the app does not support it) or `No sign-in`.
 5. Leave the advanced settings as they are → **Add** → type your password.
 
-**ChatGPT** (web, paid plan)
+**ChatGPT** (website only, not the ChatGPT app)
+
+It may work on a free account. OpenAI's own pages list paid plans, so yours may not offer it. If **Add custom MCP server** is missing, turn on Developer mode in Settings → Security and sign-in.
 
 1. Open [Plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server**.
 2. **Name:** Phone Use. **Server URL:** your address.
 3. **Authentication:** `OAuth`, not `No authentication`. Leave client ID and secret empty; if asked how to register, choose Dynamic Client Registration (DCR).
 4. Accept the risk notice → **Create as a plugin** → install it → type your password.
 
-**Gemini** (add on the web; then usable in the phone app)
+**Gemini** (website only; then usable in the phone app)
 
 1. Open [Connected Apps](https://gemini.google.com/apps) → **Custom apps** → **Add a custom app**.
 2. Paste your address.

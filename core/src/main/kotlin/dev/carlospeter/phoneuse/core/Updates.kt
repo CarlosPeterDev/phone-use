@@ -39,11 +39,21 @@ object Updates {
     /** Recent releases, so a development build marked "latest" cannot hide an official one. */
     fun listUrl(repo: String) = "https://api.github.com/repos/$repo/releases?per_page=30"
 
-    /** The newest official update among a list of releases, or null. */
-    fun parseList(json: String, repo: String, current: String): Update? =
-        runCatching { Json.parse(json).asList() }.getOrDefault(emptyList())
+    /** The newest official update among a list of releases, with the notes of every version it brings, or null. */
+    fun parseList(json: String, repo: String, current: String): Update? {
+        val newer = runCatching { Json.parse(json).asList() }.getOrDefault(emptyList())
             .mapNotNull { runCatching { parse(Json.write(it.asMap()), repo, current) }.getOrNull() }
-            .maxByOrNull { it.version }
+            .sortedByDescending { it.version }
+        val newest = newer.firstOrNull() ?: return null
+        val notes = newer.map { it.tag to readable(it.notes) }.filter { it.second.isNotEmpty() }
+        return newest.copy(notes = notes.joinToString("\n\n") { (tag, text) -> if (newer.size > 1) "$tag\n$text" else text })
+    }
+
+    /** Release notes as plain text: GitHub's comparison link and Markdown marks mean nothing in the app. */
+    private fun readable(body: String) = body.lines()
+        .filterNot { it.startsWith("**Full Changelog**") }
+        .joinToString("\n") { it.trimEnd().replace("`", "").replace("**", "").replace(Regex("^- "), "•  ") }
+        .trim()
 
     /**
      * The update in GitHub's "latest release" reply, or null when there is none for [current]. Only a

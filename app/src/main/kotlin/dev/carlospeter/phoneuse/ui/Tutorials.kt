@@ -25,25 +25,27 @@ private val tutorials = listOf(
         Step("Read Android's warning and allow it. If the switch is greyed out: App info, ⋮, Allow restricted settings, then try again.", R.drawable.tut_confirm),
         Step("Allow notifications, then tap Start session.", R.drawable.tut_home)
     )),
-    Tutorial("claude", "2. Connect Claude", "Works on the free plan", listOf(
+    Tutorial("claude", "2. Connect Claude", "Website or phone app, free plan too", listOf(
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Claude. Your address is copied and the Connectors page opens."),
         Step("Tap \"Add custom connector\" (it may be under \"+\"). Name it Phone Use and paste the address ending in /mcp as the MCP server URL."),
         Step("Choose: Authentication \"Sign in now\", OAuth client \"Register automatically\". Do not choose \"Claude's published identity\" or \"No sign-in\". If you see one screen with \"Advanced settings\", leave those empty. Leave Transport as it is. Tap Add."),
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
         Step("In a chat, turn Phone Use on under Connectors and ask: \"What is on my phone screen?\" When Claude asks to use the tool, you can allow it always."),
-        Step("On Team or Enterprise, an Owner adds the connector first. You add it on the web or desktop; the phone app can then use it.")
+        Step("You can add it on claude.ai or inside the Claude phone app (adding from the phone is in beta). ChatGPT and Gemini must be added on their websites."),
+        Step("On Team or Enterprise, an Owner adds the connector first.")
     )),
     Tutorial("gemini", "3. Connect Gemini", "US accounts only for now", listOf(
-        Step("Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
+        Step("Add it on the website, not in the Gemini app. Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Gemini. Your address is copied and Connected Apps opens. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
         Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. Choose nothing else: do not open \"Show more\" or type a client ID or secret. On a phone you may need \"Desktop site\"."),
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
         Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\"")
     )),
-    Tutorial("chatgpt", "4. Connect ChatGPT", "Paid plans, set up on the web", listOf(
-        Step("Custom servers need a paid plan. OpenAI's pages disagree on whether Plus and Pro may run actions or only read; Business, Enterprise and Edu can. Phone Use is one action tool, so a read-only plan cannot use it."),
+    Tutorial("chatgpt", "4. Connect ChatGPT", "Set up on the website", listOf(
+        Step("Add it on chatgpt.com in a browser, not in the ChatGPT app. It may work on a free account. OpenAI's own pages list paid plans, so some accounts may not have it, or may only read."),
+        Step("If you do not see \"Add custom MCP server\" in the next steps, turn on Developer mode: Settings, Security and sign-in."),
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open ChatGPT. Your address is copied and Plugins opens."),
         Step("Tap \"+\", then \"Add custom MCP server\". Give it the name Phone Use and paste the address ending in /mcp as the Server URL."),

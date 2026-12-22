@@ -25,40 +25,58 @@ private val tutorials = listOf(
         Step("Read Android's warning and allow it. If the switch is greyed out: App info, ⋮, Allow restricted settings, then try again.", R.drawable.tut_confirm),
         Step("Allow notifications, then tap Start session.", R.drawable.tut_home)
     )),
-    Tutorial("gemini", "2. Connect Gemini", "Add Phone Use as a custom app", listOf(
-        Step("Check Google's rules first: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
+    Tutorial("claude", "2. Connect Claude", "Works on the free plan", listOf(
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
-        Step("Tap Open Gemini connectors. Your address is copied and Connected Apps opens in the browser. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
-        Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. On a phone you may need \"Desktop site\"."),
-        Step("On the Phone Use page that opens, type your connection password and tap Allow.", R.drawable.tut_password),
-        Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\""),
-        Step("After you stop a session the address changes: delete the old custom app and add the new address.")
+        Step("Tap Open Claude. Your address is copied and the Connectors page opens."),
+        Step("Tap \"+ Add\", then \"Add custom connector\". Paste the address ending in /mcp and tap Continue."),
+        Step("Sign-in method: OAuth with \"Automatic registration (DCR)\". Tap Add."),
+        Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
+        Step("In a chat, turn Phone Use on under Connectors and ask: \"What is on my phone screen?\" When Claude asks to use the tool, you can allow it always."),
+        Step("On Team or Enterprise, an Owner adds the connector first. You add it on the web or desktop; the phone app can then use it."),
+        Step("Another way: choose \"API key\", send it as \"Authorization: Bearer\" and paste the token from the Connect screen.")
     )),
-    Tutorial("approve", "3. Allow, Always allow, Deny", "You stay in charge", listOf(
+    Tutorial("gemini", "3. Connect Gemini", "US accounts only for now", listOf(
+        Step("Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
+        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Tap Open Gemini. Your address is copied and Connected Apps opens. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
+        Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. On a phone you may need \"Desktop site\"."),
+        Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
+        Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\"")
+    )),
+    Tutorial("chatgpt", "4. Connect ChatGPT", "Paid plans, set up on the web", listOf(
+        Step("Custom servers need a paid plan. OpenAI's pages disagree on whether Plus and Pro may run actions or only read; Business, Enterprise and Edu can. Phone Use is one action tool, so a read-only plan cannot use it."),
+        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Tap Open ChatGPT. Your address is copied and Plugins opens."),
+        Step("Tap \"+\", then \"Add custom MCP server\". Give it the name Phone Use and paste the address ending in /mcp as the Server URL."),
+        Step("Authentication: OAuth. Accept the risk notice, then \"Create as a plugin\"."),
+        Step("Type your connection password on the Phone Use page and tap Allow.", R.drawable.tut_password),
+        Step("Install the plugin, then use it in a chat. ChatGPT asks you to confirm actions; you can remember the answer for that chat.")
+    )),
+    Tutorial("approve", "5. Allow, Always allow, Deny", "You stay in charge", listOf(
         Step("Before sending, paying, deleting, installing and the like, a card appears. No answer in 15 seconds means no.", R.drawable.tut_approval),
         Step("Allow once: only this time. Always allow: do not ask again for that kind of action. Deny: stop."),
         Step("Change your mind in Settings, Approvals: tap Ask again next to any item.", R.drawable.tut_settings),
         Step("The check reads button labels, so it can miss some, and commands in Linux are not asked about. Watch important tasks.")
     )),
-    Tutorial("full", "4. Files, apps and Linux", "Full control, only if you want it", listOf(
+    Tutorial("full", "6. Files, apps and Linux", "Full control, only if you want it", listOf(
         Step("In Settings switch on Full control."),
         Step("Under Permissions allow All files.", R.drawable.tut_files),
         Step("Ask things like \"Sort my Download folder by file type\" or \"Find the biggest files on my phone\"."),
         Step("The AI also has its own Alpine Linux that sees your files at /sdcard: \"Use Linux to zip my DCIM folder\"."),
         Step("Keep a backup of anything you cannot lose.")
     )),
-    Tutorial("notify", "5. Notifications, sound and brightness", "Extra permissions", listOf(
+    Tutorial("notify", "7. Notifications, sound and brightness", "Extra permissions", listOf(
         Step("In Settings, Permissions, allow Notification access so the AI can read and answer notifications.", R.drawable.tut_notifications),
         Step("Allow Change brightness if you want the AI to set it. Volume needs nothing."),
         Step("Ask: \"Read my new notifications and tell me what matters.\" One-time codes are hidden.")
     )),
-    Tutorial("lock", "6. Locked phone", "Unlock yourself, then it continues", listOf(
+    Tutorial("lock", "8. Locked phone", "Unlock yourself, then it continues", listOf(
         Step("If the AI needs the screen while the phone is locked, you get an \"Unlock your phone\" notification."),
         Step("Unlock as usual. Phone Use never sees or types your PIN. Then the held action runs."),
         Step("Try it in Settings, Lock recovery.", R.drawable.tut_lock)
     )),
-    Tutorial("help", "7. When something fails", "Quick fixes", listOf(
-        Step("Connector stopped working: the address changed. Delete it and add the new one."),
+    Tutorial("help", "9. When something fails", "Quick fixes", listOf(
+        Step("Connector stopped working: after a new session the address changes. Delete the old connector and add the new one."),
         Step("\"Screen control is off\": Android switched Accessibility off. Turn it on again."),
         Step("Session stops by itself: set Phone Use to unrestricted battery use."),
         Step("To see what happened, open Activity and Diagnostics.", R.drawable.tut_activity),
@@ -90,7 +108,7 @@ internal fun TutorialScreen(id: String, go: (String) -> Unit) {
                 }
             }
         }
-        if (t.id == "gemini") Primary("Open Gemini connectors") { context.browse(GEMINI_CONNECTORS) }
+        assistants.firstOrNull { it.id == t.id }?.let { ai -> Primary("Open ${ai.name}") { context.browse(ai.page) } }
         Secondary("All tutorials") { go("tutorials") }
     }
 }

@@ -747,3 +747,15 @@ task must resume.
 **Other limits:** notifications need Android's Notification access and one-time codes are hidden (Android 15 also
 withholds such notifications itself); brightness needs
 "Modify system settings"; Android normally refuses clipboard reads to apps that are not in front.
+
+## AI clients (checked 2026-12-22 against each vendor's documentation)
+
+| | Claude | ChatGPT | Gemini |
+|---|---|---|---|
+| Add at | claude.ai/customize/connectors | chatgpt.com/plugins | gemini.google.com/apps |
+| Who | all plans (free: one connector) | paid plans, web | personal account, 18+, US, English |
+| Sign-in used here | OAuth with dynamic registration, or bearer token | OAuth with dynamic registration (no static tokens) | OAuth with dynamic registration |
+| Return address | claude.ai/api/mcp/auth_callback | chatgpt.com/connector_platform_oauth_redirect or /connector/oauth/{id} | oauth-redirect.googleusercontent.com |
+
+The server accepts any https return address at registration, requires PKCE S256, returns `iss`, and annotates the tool
+as able to change things. Only Gemini has been linked by a person; Claude and ChatGPT have not been tried with a real account.

@@ -149,11 +149,8 @@ def tutorial_pictures():
 
 def approval(mcp):
     """A press inside system settings must wait for the owner: unanswered means no, Allow lets it through."""
-    mcp.call("open_app", app="Settings")
-    time.sleep(3)
-    screen = mcp.call("get_screen")[1]
-    element = int(re.search(r"\[(\d+)\][^\n]* clickable", screen).group(1))
     for answer in (False, True):
+        element = fresh_settings_element(mcp)
         out = []
         t = threading.Thread(target=lambda: out.append(mcp.call("tap", element=element)))
         t.start()
@@ -174,11 +171,20 @@ def approval(mcp):
 
 
 def fresh_settings_element(mcp):
-    adb("shell", "am", "force-stop", "com.android.settings")
-    mcp.call("open_app", app="Settings")
-    time.sleep(3)
-    screen = mcp.call("get_screen")[1]
-    return int(re.search(r"\[(\d+)\][^\n]* clickable", screen).group(1))
+    """The first control on Settings' main page, never a leftover search page."""
+    screen = ""
+    for _ in range(3):
+        for package in ("com.android.settings", "com.google.android.settings.intelligence", "com.android.settings.intelligence"):
+            adb("shell", "am", "force-stop", package)
+        mcp.call("press_key", key="home")
+        mcp.call("open_app", app="Settings")
+        time.sleep(5)
+        screen = mcp.call("get_screen")[1]
+        found = re.search(r"\[(\d+)\][^\n]* clickable", screen)
+        if "(com.android.settings)" in screen and found:
+            return int(found.group(1))
+    check(False, "Settings main page is readable", screen[:300].replace("\n", " | "))
+    raise SystemExit(1)
 
 
 def always_allow(mcp):
@@ -503,6 +509,8 @@ def main():
     shot("help", "help")
     shot("tutorials", "tutorials")
     shot("guide-gemini", "guide:gemini")
+    shot("guide-claude", "guide:claude")
+    shot("guide-chatgpt", "guide:chatgpt")
 
     if public != "null":
         ok = False

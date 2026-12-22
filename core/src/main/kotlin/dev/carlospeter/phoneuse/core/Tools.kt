@@ -102,6 +102,9 @@ object Phone {
         }
         return mapOf(
             "name" to NAME,
+            "title" to "Phone",
+            // Honest hints: this one tool can change and delete things, so clients may ask before each use.
+            "annotations" to mapOf("title" to "Phone", "readOnlyHint" to false, "destructiveHint" to true, "idempotentHint" to false, "openWorldHint" to true),
             "description" to "Control the owner's Android phone. Pick an action and pass its arguments.\n$list",
             "inputSchema" to mapOf("type" to "object", "properties" to properties, "required" to listOf("action"))
         )

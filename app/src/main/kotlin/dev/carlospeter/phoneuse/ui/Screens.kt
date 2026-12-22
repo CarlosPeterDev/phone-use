@@ -25,7 +25,14 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-internal const val GEMINI_CONNECTORS = "https://gemini.google.com/apps"
+/** Where each AI app adds custom connectors, and who can, as their own documentation said in December 2026. */
+internal class Assistant(val id: String, val name: String, val page: String, val who: String)
+
+internal val assistants = listOf(
+    Assistant("claude", "Claude", "https://claude.ai/customize/connectors", "All plans; the free plan allows one custom connector."),
+    Assistant("gemini", "Gemini", "https://gemini.google.com/apps", "Personal account, age 18+, in the US, History on, English."),
+    Assistant("chatgpt", "ChatGPT", "https://chatgpt.com/plugins", "Paid plans, on the web. Some plans may only allow reading, not actions.")
+)
 
 /** Opens a web page in a browser, not in an app that claims the link. */
 internal fun Context.browse(address: String) {
@@ -76,21 +83,17 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
                 if (result.isNotEmpty()) Note(result, if (result.startsWith("Passed")) Good else Warn)
             }
         }
-        Panel("Add it to Gemini") {
-            Note("This copies your address and opens Gemini's Connected Apps page in the browser. There: Add a custom app, paste, Next, type your password.")
-            Primary("Open Gemini connectors", url != null) {
-                context.copy("Phone Use", "$url/mcp")
-                context.browse(GEMINI_CONNECTORS)
+        Panel("Add it to your AI app") {
+            Note("Each button copies your address and opens that app's connector page in the browser. The rules differ, so read the steps the first time.")
+            assistants.forEach { ai ->
+                Text(ai.name, style = MaterialTheme.typography.titleMedium)
+                Note(ai.who)
+                Primary("Open ${ai.name}", url != null) {
+                    context.copy("Phone Use", "$url/mcp")
+                    context.browse(ai.page)
+                }
+                Secondary("${ai.name} steps") { go("guide:${ai.id}") }
             }
-            Note("Google's rules for custom apps: age 18+, in the US, a personal Google account, History on, English. You add it on the web; if the button is missing on your phone, turn on \"Desktop site\" or use a computer.")
-            Secondary("Step by step") { go("guide:gemini") }
-        }
-        Panel("Gemini and other web clients (OAuth)") {
-            Note("1. In your AI client, find where custom connectors (MCP servers) are added. Not every plan or app offers it.")
-            Note("2. Delete any old Phone Use connector.")
-            Note("3. Add a new one and paste the address above, including /mcp.")
-            Note("4. A browser page opens. Check it names your client, then type your connection password and tap Allow.")
-            Note("5. Ask: \"Use Phone Use to tell me what is on my screen.\"")
             if (linked.isNotEmpty()) Note("Linked: ${linked.joinToString()}", Good)
         }
         Panel("Clients that take a bearer token") {

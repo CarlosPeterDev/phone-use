@@ -68,7 +68,9 @@ class OAuth(
                 "response_modes_supported" to listOf("query"),
                 "grant_types_supported" to listOf("authorization_code", "refresh_token"),
                 "token_endpoint_auth_methods_supported" to listOf("none", "client_secret_post", "client_secret_basic"),
-                "code_challenge_methods_supported" to listOf("S256")
+                "code_challenge_methods_supported" to listOf("S256"),
+                // Every authorization response carries `iss`, which lets ChatGPT use its stable return address.
+                "authorization_response_iss_parameter_supported" to true
             ))
         r.path == "/register" && r.method == "POST" -> register(r)
         r.path == "/authorize" && r.method == "HEAD" -> Response.html(200, "")

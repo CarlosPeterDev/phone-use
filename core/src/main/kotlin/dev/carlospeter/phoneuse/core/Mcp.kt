@@ -300,7 +300,7 @@ class Mcp(
 
     companion object {
         val protocols = listOf("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-        private val allowedOrigins = setOf("https://gemini.google.com")
+        private val allowedOrigins = setOf("https://gemini.google.com", "https://claude.ai", "https://chatgpt.com")
         private const val SESSION_MS = 30 * 60_000L
         private const val MAX_STEPS = 15
         private const val SEQUENCE_MS = 60_000L

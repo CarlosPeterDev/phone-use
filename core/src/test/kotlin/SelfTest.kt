@@ -54,7 +54,11 @@ fun main() {
     val refused = send(port, "POST", "/mcp", body = "{}")
     check(refused.status == 401 && refused.headers["www-authenticate"]!!.contains("https://x.trycloudflare.com/.well-known/oauth-protected-resource"), "401 challenge")
     check(send(port, "GET", "/.well-known/oauth-protected-resource").json["resource"] == "https://x.trycloudflare.com/mcp", "resource metadata")
-    check(send(port, "GET", "/.well-known/oauth-authorization-server").body.contains("S256"), "server metadata")
+    val metadata = send(port, "GET", "/.well-known/oauth-authorization-server").body
+    check(metadata.contains("S256") && metadata.contains("authorization_response_iss_parameter_supported"), "server metadata")
+    for (callback in listOf("https://claude.ai/api/mcp/auth_callback", "https://chatgpt.com/connector_platform_oauth_redirect", "https://chatgpt.com/connector/oauth/abc123")) {
+        check(send(port, "POST", "/register", body = """{"redirect_uris":["$callback"],"token_endpoint_auth_method":"none"}""").status == 201, "register $callback")
+    }
     check(send(port, "HEAD", "/authorize").status == 200, "HEAD authorize")
     check(send(port, "POST", "/register", body = """{"redirect_uris":["http://evil.example/x"]}""").status == 400, "plain http redirect refused")
 
@@ -101,7 +105,7 @@ fun main() {
     check(rpc("notifications/initialized", extra = session, rpcId = "").status == 202, "notification")
     val list = rpc("tools/list", extra = session).body
     val listed = (rpc("tools/list").json["result"] as Map<String, Any?>)["tools"] as List<Map<String, Any?>>
-    check(listed.size == 1 && listed[0]["name"] == "phone", "one tool")
+    check(listed.size == 1 && listed[0]["name"] == "phone" && (listed[0]["annotations"] as Map<String, Any?>)["readOnlyHint"] == false, "one tool")
     check(list.contains("report") && list.contains("echo") && !list.contains("hidden"), "actions listed")
     check(rpc("tools/list", auth = "local-token").status == 200, "local token")
     check(send(port, "GET", "/favicon.ico").headers["content-type"] == "image/png", "icon served")

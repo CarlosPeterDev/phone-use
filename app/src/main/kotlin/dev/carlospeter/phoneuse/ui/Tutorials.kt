@@ -54,6 +54,24 @@ private val tutorials get() = listOf(
         Step("Type your connection password on the Phone Use page and tap Allow.", R.drawable.tut_password),
         Step("Install the plugin, then use it in a chat. ChatGPT asks you to confirm actions; you can remember the answer for that chat.")
     )),
+    Tutorial("composio", "ChatGPT through Composio", "Change the address without touching ChatGPT", listOf(
+        Step("ChatGPT keeps a deleted custom server's name, so a new address is awkward there. With Composio in between, ChatGPT is connected once and only Composio changes. This route is new: we have not tested it with Phone Use."),
+        Step("Composio is another company's service. While linked, it sees what passes between ChatGPT and your phone, including screen contents. Use it only if you accept that."),
+        Step("In ChatGPT on the web add a custom MCP server with the address https://connect.composio.dev/mcp, choose OAuth and sign in to Composio. You do this once."),
+        Step("Start a session in Phone Use and copy your address."),
+        Step("On composio.dev open your dashboard, go to Apps, choose \"Add Custom MCP\", paste the address ending in /mcp, then type your Phone Use password when asked."),
+        Step("When your address changes, remove the old server in Composio and add the new one. ChatGPT stays as it is."),
+        Step("Ask ChatGPT what is on your screen. Pictures from screenshots may not arrive through Composio; if so, ask it to read the screen instead.")
+    )),
+    Tutorial("wireless", "Wireless debugging", "A second screen for the AI", listOf(
+        Step("Open About phone and tap \"Build number\" seven times, until Android says you are a developer. On Samsung it is under Software information; other phones may name it a little differently."),
+        Step("Connect to Wi-Fi. Open Developer options (often under System), switch on \"Wireless debugging\" and allow it for this network."),
+        Step("In Phone Use tap Start pairing."),
+        Step("In Wireless debugging tap \"Pair device with pairing code\". The \"IP address & port\" line on the main page is not for pairing.", R.drawable.tut_wireless),
+        Step("Leave that box open, pull down the notifications, tap Enter code on Phone Use and type the six digits. You do not type any address or port."),
+        Step("Back in Phone Use tap Test connection, then switch on Let the AI use it."),
+        Step("After a restart or a Wi-Fi change (on some phones after a while) Android switches Wireless debugging off. Switch it on again when you want the virtual screen. You do not pair again.")
+    )),
     Tutorial("address", "When the connector stops working", "New connector or same one?",
         listOf(Step(tr("You need a new connector when:") + "\n\n" + newAddress.joinToString("\n\n") { "•  ${tr(it)}" }),
             Step(tr("You keep the same connector when:") + "\n\n" + sameAddress.joinToString("\n\n") { "•  ${tr(it)}" })) +
@@ -106,6 +124,14 @@ internal fun TutorialScreen(id: String, go: (String) -> Unit) {
                 }
             }
         }
+        if (t.id == "chatgpt") Secondary("ChatGPT through Composio") { go("guide:composio") }
+        if (t.id == "composio") {
+            Buttons(
+                "Copy Composio address" to { context.copy("Composio", "https://connect.composio.dev/mcp") },
+                "Open Composio" to { context.browse("https://composio.dev") }
+            )
+        }
+        if (t.id == "wireless") Primary("Set up Wireless debugging") { go("adb") }
         assistants.firstOrNull { it.id == t.id }?.let { ai -> Primary(tr("Open %s", ai.name)) { context.browse(ai.page) } }
         Note("Pictures are from an Android 14 test device. Your phone may look a little different.")
         Secondary("All guides") { go("help") }

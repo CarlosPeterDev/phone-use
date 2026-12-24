@@ -454,6 +454,8 @@ def new_features(mcp):
     mcp.call("write_file", path="Download/pu/keep.txt", content="x")
     has(mcp, "Never stops an action without asking", "delete", "never_allowed", error=True, path="Download/pu/keep.txt")
     send("--es rule delete:none")
+    has(mcp, "help lists the actions", "help", "run_sequence")
+    has(mcp, "an unknown action returns the help", "click", "How to work", error=True)
     has(mcp, "adb reports why not", "adb", "not allowed by the owner" if API >= 30 else "Android 11", op="status")
     has(mcp, "virtual display reports why not", "virtual_display", "Wireless debugging" if API >= 31 else "Android 12", op="status")
     if API >= 31:
@@ -531,6 +533,28 @@ def screen_choice(mcp):
     time.sleep(1)
     has(mcp, "phone only: the virtual display is refused", "get_screen", "owner_phone_only", error=True, display="virtual")
     send("--es choice ai")
+
+
+def navigation():
+    """Back returns to the page the owner came from, not to the top of the tab."""
+    def seen(text):
+        return any(t.startswith(text) for t, _, _ in texts())
+
+    def back():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "settings")
+    time.sleep(3)
+    check_step(tap_text("Permissions", exact=True), "Settings opens Permissions")
+    shot("permissions-levels", wait=1)
+    if API >= 31 and check_step(tap_text("Set up", exact=True), "Wireless debugging can be set up from Permissions"):
+        shot("wireless-steps", wait=1)
+        back()
+        check(seen("Allow") or seen("Set up") or seen("Recommended"), "Back from Wireless debugging returns to Permissions")
+    back()
+    check(seen("Search settings"), "Back from Permissions returns to Settings")
 
 
 def looks():
@@ -682,6 +706,8 @@ def main():
     if API == 34:
         tutorial_pictures()
     shot("intro", "home", 8)
+    check_step(tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True), "the intro can be stepped through")
+    shot("intro-permissions", wait=1)
     send("--es onboarded yes --es password " + PASSWORD)
     time.sleep(3)
     adb("shell", "am", "force-stop", PKG)
@@ -791,6 +817,7 @@ def main():
     send("--es session stop")
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
+    navigation()
     looks()
     update_screens()
     # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.

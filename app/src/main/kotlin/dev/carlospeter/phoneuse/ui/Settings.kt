@@ -16,67 +16,100 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.carlospeter.phoneuse.*
 import dev.carlospeter.phoneuse.adb.AdbLink
 
-/** Everything Android can grant, with its state now and the page that grants it. */
-internal class Grant(val title: String, val detail: String, val granted: Boolean, val required: Boolean, val open: Context.() -> Unit)
+/** Everything Android can grant, with its state now, why it is wanted and the page that grants it. */
+internal class Grant(val title: String, val why: String, val granted: Boolean, val level: Level, val open: Context.() -> Unit)
+
+internal enum class Level(val title: String) { REQUIRED("Required"), RECOMMENDED("Recommended"), OPTIONAL("Only if you want it") }
+
+private const val WIRELESS = "Wireless debugging"
 
 internal fun permissions(context: Context): List<Grant> {
     val can = Capabilities(context)
     val pkg = Uri.parse("package:${context.packageName}")
     val list = mutableListOf(
-        Grant("Screen control", "Reads the screen and taps (Accessibility)", can.accessibility, true) {
-            open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        },
-        Grant("Notifications", "Tells you when the AI has finished", can.notifications, false) {
+        Grant("Screen control", "Android calls it Accessibility. Without it the AI cannot read the screen, tap, type or open apps. Passwords are never read.",
+            can.accessibility, Level.REQUIRED) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+        Grant("Notifications", "So you know when the AI has finished, when it needs you to unlock, and that a session is running.",
+            can.notifications, Level.RECOMMENDED) {
             open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         },
-        Grant("Unrestricted battery", "Keeps the session alive with the screen off", can.battery, false) {
-            open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
-        },
-        Grant("All files", "For file actions and Linux", can.storage, false) {
+        Grant("Unrestricted battery", "Stops Android from closing the session while the screen is off. It uses more battery.",
+            can.battery, Level.RECOMMENDED) { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)) }
+    )
+    if (Build.VERSION.SDK_INT >= 31) list += Grant(WIRELESS,
+        "Gives the AI a second, virtual screen, so you keep using your phone while it works. Android switches it off after a restart or " +
+            "a Wi-Fi change (on some phones after a while). Switch it on again when you want it; pairing is kept.",
+        AdbLink.paired(context) && AdbLink.wirelessSwitch(context) != false && App.instance.config.adbAccess, Level.RECOMMENDED) {}
+    list += listOf(
+        Grant("All files", "So the AI can find, sort and edit your files, and Linux can see them. Also needs Full control.",
+            can.storage, Level.OPTIONAL) {
             if (Build.VERSION.SDK_INT >= 30) open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg)) else details()
         },
-        Grant("Installing apps", "For install_app", context.packageManager.canRequestPackageInstalls(), false) {
+        Grant("Notification access", "So the AI can read and answer your notifications. One-time codes are hidden.",
+            PhoneNotifications.allowed(context), Level.OPTIONAL) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        Grant("Installing apps", "So the AI can open Android's installer for an app file. You still confirm.",
+            context.packageManager.canRequestPackageInstalls(), Level.OPTIONAL) {
             open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
         },
-        Grant("Notification access", "Lets the AI read and answer notifications", PhoneNotifications.allowed(context), false) {
-            open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        },
-        Grant("Change brightness", "Android calls it \"Modify system settings\"", Settings.System.canWrite(context), false) {
-            open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg))
-        }
+        Grant("Change brightness", "So the AI can set the screen brightness. Android calls it \"Modify system settings\".",
+            Settings.System.canWrite(context), Level.OPTIONAL) { open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg)) }
     )
     return list
+}
+
+/** Every permission by how much it is needed; [wireless] opens the pairing page. */
+@Composable
+internal fun PermissionList(resumes: Int, wireless: () -> Unit) {
+    val context = LocalContext.current
+    var changes by remember { mutableIntStateOf(0) }
+    val service by ScreenService.running.collectAsStateWithLifecycle()
+    val all = remember(resumes, changes, service) { permissions(context) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changes++ }
+    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changes++ }
+    all.groupBy { it.level }.forEach { (level, grants) ->
+        Panel(level.title) {
+            grants.forEach { grant ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(tr(grant.title))
+                        Note(grant.why)
+                    }
+                    if (grant.granted) Text(tr("Allowed"), color = Good) else OutlinedButton({
+                        when {
+                            grant.title == WIRELESS -> wireless()
+                            grant.title == "All files" && Build.VERSION.SDK_INT < 30 ->
+                                askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            // Android shows its own question the first time; afterwards only the settings page can help.
+                            grant.title == "Notifications" && Build.VERSION.SDK_INT >= 33 && !context.asked("notifications") ->
+                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else -> grant.open(context)
+                        }
+                    }) { Text(tr(if (grant.title == WIRELESS) "Set up" else "Allow")) }
+                }
+                if (grant.title == "Screen control" && !grant.granted && Build.VERSION.SDK_INT >= 33) {
+                    Note("Switch greyed out? In App info tap ⋮, choose \"Allow restricted settings\", then try again.")
+                }
+            }
+        }
+    }
+}
+
+/** True once [what] has been asked before, and remembers that it now has. */
+private fun Context.asked(what: String): Boolean {
+    val prefs = getSharedPreferences("asked", Context.MODE_PRIVATE)
+    return prefs.getBoolean(what, false).also { prefs.edit().putBoolean(what, true).apply() }
 }
 
 @Composable
 internal fun PermissionsScreen(resumes: Int, go: (String) -> Unit) {
     val context = LocalContext.current
-    var changes by remember { mutableIntStateOf(0) }
-    val all = remember(resumes, changes) { permissions(context) }
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changes++ }
-    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changes++ }
     Page("Permissions") {
         Note("Only screen control is required. Allow the others when you want what they do.")
-        Panel {
-            all.forEach { grant ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(tr(grant.title) + if (grant.required) " *" else "")
-                        Note(grant.detail)
-                    }
-                    if (grant.granted) Text(tr("Allowed"), color = Good) else OutlinedButton({
-                        if (grant.title == "Notifications" && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        if (grant.title == "All files" && Build.VERSION.SDK_INT < 30) askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        else grant.open(context)
-                    }) { Text(tr("Allow")) }
-                }
-            }
-            val paired = remember(resumes) { AdbLink.paired(context) }
-            Link("Wireless debugging", if (paired) "Paired" else "Not paired") { go("adb") }
-        }
+        PermissionList(resumes) { go("adb") }
         Secondary("Open App info") { context.details() }
     }
 }

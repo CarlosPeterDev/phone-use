@@ -143,11 +143,13 @@ class Mcp(
                 calls.take()?.let { return limited(it) }
                 if (params.str("name") != Phone.NAME) return rpcError(id, -32601, "Unknown tool: ${params.str("name").take(60)}")
                 val values = params["arguments"].asMap()
-                val name = values["action"] as? String ?: return rpcError(id, -32602, "Missing argument: action")
+                // A request that cannot be understood is answered as a result, with the help, so the AI reads it and tries again.
+                val name = values["action"] as? String
+                    ?: return result(id, content(misunderstood("Missing argument: action")))
                 val tool = tools.firstOrNull { it.name == name }
-                    ?: return rpcError(id, -32602, "Unknown action: ${name.take(60)}")
+                    ?: return result(id, content(misunderstood("Unknown action: ${name.take(60)}")))
                 if (!tool.available()) return result(id, content(failure("not_available", "That action is switched off on the phone or not possible there. Use action device_info to see what is on.")))
-                tool.check(values)?.let { return rpcError(id, -32602, it) }
+                tool.check(values)?.let { return result(id, content(failure("bad_arguments", "$it\n${describe(tool)}"))) }
                 result(id, content(perform(tool, values)))
             }
             else -> rpcError(id, -32601, "Method not found")
@@ -173,9 +175,9 @@ class Mcp(
         val planned = steps.mapIndexed { i, values ->
             val name = values["action"] as? String ?: ""
             val tool = tools.firstOrNull { it.name == name }
-                ?: return failure("bad_arguments", "Step ${i + 1}: unknown action ${name.take(60)}")
+                ?: return misunderstood("Step ${i + 1}: unknown action ${name.take(60)}")
             if (name in NOT_IN_SEQUENCE) return failure("bad_arguments", "Step ${i + 1}: $name cannot be part of a sequence")
-            tool.check(values)?.let { return failure("bad_arguments", "Step ${i + 1}: $it") }
+            tool.check(values)?.let { return failure("bad_arguments", "Step ${i + 1}: $it\n${describe(tool)}") }
             val delay = values["delay_ms"]
             if (delay != null && ((delay as? Number)?.toLong() ?: -1) !in 0..MAX_DELAY_MS) {
                 return failure("bad_arguments", "Step ${i + 1}: delay_ms must be 0 to $MAX_DELAY_MS")
@@ -252,7 +254,9 @@ class Mcp(
     private fun failure(code: String, message: String) = Output("$code: $message", isError = true)
 
     private fun execute(tool: Tool, args: Args): Output {
-        if (tool.exclusive && tool.counts && !oneAtATime.tryAcquire(5, TimeUnit.SECONDS)) return failure("busy", "Another action is still running. Try again shortly.")
+        if (tool.exclusive && tool.counts && !oneAtATime.tryAcquire(15, TimeUnit.SECONDS)) {
+            return failure("busy", "Another action is still running. Send one action at a time and wait for its result, or use run_sequence.")
+        }
         try {
             val job = workers.submit(Callable { tool.run(args) })
             return try {
@@ -273,6 +277,22 @@ class Mcp(
         }
     }
 
+    /** One action and its arguments, as written in the help. */
+    private fun describe(tool: Tool): String = "- ${tool.name}: ${tool.description}" + tool.params.joinToString("") { p ->
+        "\n    ${p.name} (${p.type.name.lowercase()}${if (p.required) ", required" else ""}" +
+            (if (p.choices.isEmpty()) "" else ": ${p.choices.joinToString("|")}") + ") ${p.description}"
+    }
+
+    /** How to use the tool: one action in full, or every action that works on this phone now. */
+    private fun help(topic: String): String {
+        val available = tools.filter { it.available() }
+        available.firstOrNull { it.name == topic.trim() }?.let { return describe(it) }
+        return HOW_TO + "\nActions (call help with topic=<action> for its arguments):\n" +
+            available.joinToString("\n") { "- ${it.name}: ${it.description.substringBefore(". ").removeSuffix(".")}" }
+    }
+
+    private fun misunderstood(problem: String) = failure("bad_request", "$problem\n\n${help("")}")
+
     private fun content(out: Output): Map<String, Any?> {
         val items = mutableListOf<Map<String, Any?>>(mapOf("type" to "text", "text" to out.text.take(100_000)))
         out.image?.let { items += mapOf("type" to "image", "data" to it, "mimeType" to "image/jpeg") }
@@ -283,6 +303,12 @@ class Mcp(
     fun dropSessions() = synchronized(sessions) { sessions.clear() }
 
     private fun builtIn(): List<Tool> = listOf(
+        Tool(
+            "help",
+            "How to use this tool. Call it first if unsure, or with topic=<action> for that action's arguments.",
+            listOf(Param("topic", Type.STRING, "An action name; leave out for the whole list")),
+            counts = false
+        ) { args -> Output(help(args.string("topic"))) },
         Tool(
             "report",
             "Say the task is finished: the phone shows and speaks \"Task finished\" (or partly finished, failed, blocked), even when the app is closed. " +
@@ -356,7 +382,16 @@ class Mcp(
         private val NOT_IN_SEQUENCE = setOf("run_sequence", "wait_for_unlock", "report")
         const val LOCKED = "Only the owner can unlock the phone, on Android's own lock screen; never try to enter a PIN, pattern or password. " +
             "The owner has been asked. Call wait_for_unlock: it runs the held action after the unlock, so do not repeat it yourself."
-        const val INSTRUCTIONS = "You control the owner's Android phone through the single tool `phone`; choose what to do with its `action` argument. " +
+        private const val HOW_TO = "Phone Use controls the owner's Android phone. Send {\"action\": \"<name>\", ...arguments}.\n" +
+            "How to work:\n" +
+            "1. device_info shows what is switched on.\n" +
+            "2. open_app, then get_screen; tap or type using the positions it gives (0-1000); get_screen again to check.\n" +
+            "3. One action at a time, or run_sequence for short known steps.\n" +
+            "4. No controls listed (games and lesson apps often draw everything themselves): use screenshot and tap by x,y.\n" +
+            "5. Another app came back to the front, often the chat app itself: use display=virtual if it is offered.\n" +
+            "6. Call report once when done or stuck.\n"
+        const val INSTRUCTIONS = "If unsure how to use it, call action help. " +
+            "You control the owner's Android phone through the single tool `phone`; choose what to do with its `action` argument. " +
             "Use get_screen before acting and again after each action to check the result; prefer it over screenshot, " +
             "and take a screenshot when get_screen says it can see little. Actions report whether the screen changed: " +
             "a success message alone does not prove the goal was reached, so never claim more than you have checked. " +

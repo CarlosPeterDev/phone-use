@@ -146,13 +146,26 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         "get_screen" -> {
             val pkg = screen.front()
             if (pkg == context.packageName) throw ToolException("blocked", "Phone Use's own screens cannot be read")
-            val nodes = screen.read()
+            // Some apps take a few seconds to show anything, and some draw everything themselves and offer no controls.
+            var nodes = screen.read()
+            var tries = 0
+            while (nodes != null && nodes.none { "clickable" in it.traits || "editable" in it.traits } && tries++ < 3) {
+                Thread.sleep(1200)
+                nodes = screen.read()
+            }
             virtualNodes = nodes.orEmpty()
             val lines = virtualNodes.mapIndexed { i, n ->
                 "[${i + 1}] ${n.kind} \"${n.label}\" at ${n.bounds.centerX() * 1000 / screen.width},${n.bounds.centerY() * 1000 / screen.height} ${n.traits}".trimEnd()
             }
-            Output("Virtual display. App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n" +
-                if (nodes == null) "Controls cannot be read here; use screenshot with display=virtual." else lines.joinToString("\n"))
+            val blind = virtualNodes.none { "clickable" in it.traits || "editable" in it.traits }
+            val picture = if (blind && screenshotsAllowed()) runCatching { screen.screenshot() }.getOrNull() else null
+            val advice = when {
+                !blind -> ""
+                picture != null -> "\nThis app shows no controls to read. Look at the attached picture and use tap or swipe with x and y (0-1000)."
+                else -> "\nThis app shows no controls to read. Ask the owner to switch on \"Allow screenshots\", then use screenshot " +
+                    "with display=virtual and tap with x and y (0-1000)."
+            }
+            Output("Virtual display. App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n" + lines.joinToString("\n") + advice, image = picture)
         }
         "screenshot" -> {
             if (!screenshotsAllowed()) throw ToolException("screenshots_not_allowed", "Ask the owner to switch on \"Allow screenshots\" on the Phone Use home screen")

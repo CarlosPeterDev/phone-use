@@ -32,6 +32,11 @@ beta.3: floating virtual-display window (`FloatingScreen`, accessibility overlay
 screenshots), screen choice (AI / virtual only / phone only, `Routing.kt`), three tabs, grouped settings with search,
 Permissions page, themes, Arabic (`Arabic.kt`, English is the key; new UI text needs an entry). Passed on the
 emulators (commit 37ce03d); not on a device. Composio as a middle layer for ChatGPT was suggested to the owner, untested.
+beta.4: page back stack (`core/BackStack.kt`); Wireless debugging checklist and `wireless`/`composio` guides;
+permissions by level; `help` action, unknown or bad requests answered with help; port scan also on the phone's own
+IPv4 addresses (pairing and connect); `open_app` presses Home when an assistant holds the front; virtual `get_screen`
+waits, then attaches a screenshot when there are no controls. The owner saw Gemini fail on Duolingo on their device:
+neither the overlay fix nor the blind-app fallback is confirmed there.
 Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested

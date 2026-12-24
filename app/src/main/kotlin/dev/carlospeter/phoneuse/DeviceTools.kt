@@ -1,5 +1,6 @@
 package dev.carlospeter.phoneuse
 
+import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,9 @@ private val NEEDS_UNLOCK = setOf(
     "wait_for_app", "open_app_settings", "open_notification_shade", "open_quick_settings", "get_notifications",
     "notification_action", "get_clipboard", "share_content"
 )
+
+private val ASSISTANTS = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
+    "com.openai.chatgpt", "com.anthropic.claude")
 
 /** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
 class DeviceTools(internal val context: Context, private val linux: Linux) {
@@ -276,8 +280,17 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             s.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Thread.sleep(1200)
             if (front(s) != match.second) Thread.sleep(1500)
+            // An assistant that was answering (Gemini's overlay) can hold the front; leave it and ask once more.
+            if (front(s) != match.second) {
+                if (front(s) in ASSISTANTS) {
+                    s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    Thread.sleep(800)
+                }
+                s.startActivity(intent)
+                Thread.sleep(1500)
+            }
             Output("Opened ${match.first}. " + (if (front(s) == match.second) "It is in front." else
-                "In front now: ${appName(front(s))}.") + " Call get_screen to see it.")
+                "In front now: ${appName(front(s))}. If that is your chat app, use display=virtual.") + " Call get_screen to see it.")
         },
         Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.") {
             Output(readScreen(service()))

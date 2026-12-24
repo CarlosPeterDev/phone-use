@@ -56,7 +56,7 @@ private val categories = listOf(
         Bullets(limits)
     },
     Category("Connecting Your AI") { go ->
-        Guides(go, "claude", "gemini", "chatgpt", "address")
+        Guides(go, "claude", "gemini", "chatgpt", "composio", "address")
         Text(tr("Adding a new connector"))
         newConnector.forEachIndexed { i, step -> Note("${i + 1}.  ${tr(step)}") }
         Primary("Open Connect") { go("connect") }
@@ -85,6 +85,7 @@ private val categories = listOf(
             "Android switches Wireless debugging off after a restart or a network change. Switch it on again; pairing is kept.",
             "Anyone holding a paired key has wide control of a phone. Phone Use keeps its key encrypted, offers the AI only fixed commands, and you can delete it with Forget."
         ))
+        Guides(go, "wireless")
         Primary("Set up Wireless debugging") { go("adb") }
     },
     Category("Using Phone Use") { go ->

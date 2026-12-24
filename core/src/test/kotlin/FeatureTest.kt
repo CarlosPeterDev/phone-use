@@ -1,5 +1,6 @@
 import dev.carlospeter.phoneuse.core.*
 import dev.carlospeter.phoneuse.core.Markdown.Block
+import dev.carlospeter.phoneuse.core.BackStack
 
 /** Updates, release descriptions, approval rules, the task plan and the debugging commands. */
 fun features(check: (Boolean, String) -> Unit) {
@@ -57,4 +58,12 @@ fun features(check: (Boolean, String) -> Unit) {
     check(runCatching { AdbCommands.read(AdbCommands.Read.LIST, "/data/data/x") }.isFailure, "private data is out of reach")
     check("'\\''" in AdbCommands.read(AdbCommands.Read.LIST, "/sdcard/it's; reboot"), "quoting")
     check(runCatching { AdbCommands.change(AdbCommands.Change.DELETE, "/sdcard/Download", "") }.isFailure, "top folders cannot be deleted")
+
+    val tabs = setOf("home", "activity", "settings")
+    var pages = listOf(BackStack.HOME)
+    for (p in listOf("settings", "help", "guide:wireless", "adb")) pages = BackStack.open(pages, p, tabs)
+    check(pages == listOf("home", "settings", "help", "guide:wireless", "adb"), "pages stack up")
+    check(BackStack.tab(pages, tabs) == "settings" && BackStack.back(pages).last() == "guide:wireless", "Back returns to the previous page")
+    check(BackStack.open(pages, "help", tabs).last() == "help" && BackStack.open(pages, "help", tabs).size == 3, "an open page is returned to")
+    check(BackStack.open(pages, "activity", tabs) == listOf("home", "activity") && BackStack.back(listOf("home")) == listOf("home"), "tabs start afresh")
 }

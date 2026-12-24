@@ -117,7 +117,7 @@ fun main() {
     check(rpc("tools/list", extra = mapOf("Mcp-Session-Id" to "gone")).status == 404, "unknown session")
 
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo","text":"hi"}}""", extra = session).body.contains("\"text\":\"hi\""), "call")
-    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo"}}""").body.contains("-32602"), "missing argument")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo"}}""").body.contains("bad_arguments"), "missing argument")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"boom"}}""").body.contains("accessibility_off"), "typed error")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"slow"}}""").body.contains("timeout"), "tool timeout")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"hidden"}}""").body.contains("not_available"), "switched-off action")
@@ -232,4 +232,7 @@ private fun lockChecks(store: Store, password: String) {
     check(rpc("tools/list", "{}").contains("delay_ms"), "the step delay is discoverable")
     val schema = (Json.obj(rpc("tools/list", "{}"))["result"] as Map<String, Any?>).toString()
     check(schema.contains("steps") && schema.contains("wait_for_unlock") && schema.contains("items"), "new actions are discoverable")
+    check(phone("""{"action":"help"}""").contains("run_sequence") && phone("""{"action":"help","topic":"report"}""").contains("summary"), "help lists and explains")
+    check(phone("""{"action":"click"}""").contains("Unknown action: click") && phone("{}").contains("How to work"), "not understood returns the help")
+    check(phone("""{"action":"report"}""").contains("bad_arguments") && phone("""{"action":"report"}""").contains("summary"), "bad arguments explain the action")
 }

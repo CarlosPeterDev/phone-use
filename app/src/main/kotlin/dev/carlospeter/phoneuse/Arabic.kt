@@ -922,5 +922,106 @@ object Arabic {
             "غير معروف"
     )
 
-    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() }
+    private fun part6() = mapOf(
+        "It gives the AI a second, virtual screen. Do the steps in order; each one shows when it is done." to
+            "تمنح الذكاء الاصطناعي شاشة ثانية افتراضية. نفّذ الخطوات بالترتيب، وكل خطوة تُظهر عند اكتمالها.",
+        "Step by step, with pictures" to
+            "خطوة بخطوة، بالصور",
+        "1. Developer options" to
+            "1. خيارات المطوّر",
+        "Done" to
+            "تم",
+        "Open About phone and tap \"Build number\" seven times. On Samsung it is under Software information." to
+            "افتح «حول الهاتف» واضغط «رقم الإصدار» سبع مرات. في سامسونج تجده تحت «معلومات البرنامج».",
+        "Open About phone" to
+            "فتح «حول الهاتف»",
+        "2. Wireless debugging" to
+            "2. تصحيح الأخطاء اللاسلكي",
+        "Connect to Wi-Fi, then in Developer options switch on \"Wireless debugging\" and allow it for this network." to
+            "اتصل بشبكة Wi-Fi، ثم فعّل «تصحيح الأخطاء اللاسلكي» من خيارات المطوّر واسمح به لهذه الشبكة.",
+        "3. Pair with a code" to
+            "3. الإقران برمز",
+        "Tap Start pairing. Then in Wireless debugging tap \"Pair device with pairing code\" (the address on the main page is not enough) and type the 6 digits into Phone Use's notification." to
+            "اضغط «بدء الإقران». ثم في تصحيح الأخطاء اللاسلكي اضغط «إقران الجهاز باستخدام رمز» (العنوان الظاهر في الصفحة الرئيسية لا يكفي) واكتب الأرقام الستة في إشعار Phone Use.",
+        "4. Check" to
+            "4. التحقق",
+        "This phone's address: %s. You never need to type it or the port." to
+            "عنوان هذا الهاتف: %s. لن تحتاج أبدًا إلى كتابته أو كتابة المنفذ.",
+        "no network" to
+            "لا توجد شبكة",
+        "After a restart or a Wi-Fi change Android switches Wireless debugging off. Switch it on again; pairing is kept." to
+            "بعد إعادة التشغيل أو تغيير شبكة Wi-Fi يوقف أندرويد تصحيح الأخطاء اللاسلكي. فعّله من جديد، فالإقران محفوظ.",
+        "What to allow" to
+            "ما يجب السماح به",
+        "Only screen control is required. Allow the recommended ones now or later from Home." to
+            "التحكم في الشاشة وحده مطلوب. اسمح بالموصى بها الآن أو لاحقًا من الرئيسية.",
+        "Recommended permissions (%d left)" to
+            "الأذونات الموصى بها (بقي %d)",
+        "The recommended ones are allowed" to
+            "الأذونات الموصى بها مسموحة",
+        "ChatGPT through Composio" to
+            "ChatGPT عبر Composio",
+        "If your address changes often" to
+            "إذا كان عنوانك يتغير كثيرًا",
+        "Required" to
+            "مطلوب",
+        "Recommended" to
+            "موصى به",
+        "Only if you want it" to
+            "اختياري حسب رغبتك",
+        "Android calls it Accessibility. Without it the AI cannot read the screen, tap, type or open apps. Passwords are never read." to
+            "يسميه أندرويد «إمكانية الوصول». بدونه لا يستطيع الذكاء الاصطناعي قراءة الشاشة أو الضغط أو الكتابة أو فتح التطبيقات. كلمات المرور لا تُقرأ أبدًا.",
+        "So you know when the AI has finished, when it needs you to unlock, and that a session is running." to
+            "لتعرف متى ينتهي الذكاء الاصطناعي، ومتى يحتاج إلى فتح القفل، وأن هناك جلسة تعمل.",
+        "Stops Android from closing the session while the screen is off. It uses more battery." to
+            "يمنع أندرويد من إغلاق الجلسة والشاشة مطفأة. يستهلك بطارية أكثر.",
+        "So the AI can find, sort and edit your files, and Linux can see them. Also needs Full control." to
+            "ليتمكن الذكاء الاصطناعي من إيجاد ملفاتك وترتيبها وتعديلها، وليراها Linux. يحتاج أيضًا إلى «التحكم الكامل».",
+        "So the AI can read and answer your notifications. One-time codes are hidden." to
+            "ليتمكن الذكاء الاصطناعي من قراءة إشعاراتك والرد عليها. رموز التحقق مخفية.",
+        "So the AI can open Android's installer for an app file. You still confirm." to
+            "ليتمكن الذكاء الاصطناعي من فتح مثبّت أندرويد لملف تطبيق. التأكيد يبقى بيدك.",
+        "So the AI can set the screen brightness. Android calls it \"Modify system settings\"." to
+            "ليتمكن الذكاء الاصطناعي من ضبط سطوع الشاشة. يسميه أندرويد «تعديل إعدادات النظام».",
+        "Change the address without touching ChatGPT" to
+            "غيّر العنوان دون لمس ChatGPT",
+        "ChatGPT keeps a deleted custom server's name, so a new address is awkward there. With Composio in between, ChatGPT is connected once and only Composio changes. This route is new: we have not tested it with Phone Use." to
+            "يحتفظ ChatGPT باسم الخادم المخصص المحذوف، فيصعب استخدام عنوان جديد. مع وجود Composio بينهما تربط ChatGPT مرة واحدة ولا يتغير إلا Composio. هذه الطريقة جديدة ولم نختبرها مع Phone Use.",
+        "Composio is another company's service. While linked, it sees what passes between ChatGPT and your phone, including screen contents. Use it only if you accept that." to
+            "Composio خدمة من شركة أخرى. أثناء الربط ترى ما يمر بين ChatGPT وهاتفك، بما فيه محتوى الشاشة. لا تستخدمها إلا إذا كنت تقبل ذلك.",
+        "In ChatGPT on the web add a custom MCP server with the address https://connect.composio.dev/mcp, choose OAuth and sign in to Composio. You do this once." to
+            "في ChatGPT على الويب أضف خادم MCP مخصصًا بالعنوان https://connect.composio.dev/mcp واختر OAuth وسجّل الدخول إلى Composio. تفعل ذلك مرة واحدة.",
+        "Start a session in Phone Use and copy your address." to
+            "ابدأ جلسة في Phone Use وانسخ عنوانك.",
+        "On composio.dev open your dashboard, go to Apps, choose \"Add Custom MCP\", paste the address ending in /mcp, then type your Phone Use password when asked." to
+            "في composio.dev افتح لوحة التحكم، ثم Apps، واختر «Add Custom MCP»، والصق العنوان المنتهي بـ /mcp، ثم اكتب كلمة مرور Phone Use عند طلبها.",
+        "When your address changes, remove the old server in Composio and add the new one. ChatGPT stays as it is." to
+            "عند تغيّر عنوانك احذف الخادم القديم من Composio وأضف الجديد. يبقى ChatGPT كما هو.",
+        "Ask ChatGPT what is on your screen. Pictures from screenshots may not arrive through Composio; if so, ask it to read the screen instead." to
+            "اسأل ChatGPT عما على شاشتك. قد لا تصل صور لقطات الشاشة عبر Composio؛ عندها اطلب منه قراءة الشاشة.",
+        "A second screen for the AI" to
+            "شاشة ثانية للذكاء الاصطناعي",
+        "Open About phone and tap \"Build number\" seven times, until Android says you are a developer. On Samsung it is under Software information; other phones may name it a little differently." to
+            "افتح «حول الهاتف» واضغط «رقم الإصدار» سبع مرات حتى يخبرك أندرويد أنك أصبحت مطوّرًا. في سامسونج تجده تحت «معلومات البرنامج»، وقد تختلف التسمية قليلًا في هواتف أخرى.",
+        "Connect to Wi-Fi. Open Developer options (often under System), switch on \"Wireless debugging\" and allow it for this network." to
+            "اتصل بشبكة Wi-Fi. افتح خيارات المطوّر (غالبًا تحت «النظام»)، وفعّل «تصحيح الأخطاء اللاسلكي» واسمح به لهذه الشبكة.",
+        "In Phone Use tap Start pairing." to
+            "في Phone Use اضغط «بدء الإقران».",
+        "In Wireless debugging tap \"Pair device with pairing code\". The \"IP address & port\" line on the main page is not for pairing." to
+            "في تصحيح الأخطاء اللاسلكي اضغط «إقران الجهاز باستخدام رمز». سطر «عنوان IP والمنفذ» في الصفحة الرئيسية ليس للإقران.",
+        "Leave that box open, pull down the notifications, tap Enter code on Phone Use and type the six digits. You do not type any address or port." to
+            "اترك المربع مفتوحًا، واسحب الإشعارات، واضغط «إدخال الرمز» في إشعار Phone Use واكتب الأرقام الستة. لا تكتب أي عنوان أو منفذ.",
+        "Back in Phone Use tap Test connection, then switch on Let the AI use it." to
+            "ارجع إلى Phone Use واضغط «اختبار الاتصال»، ثم فعّل السماح للذكاء الاصطناعي باستخدامه.",
+        "After a restart or a Wi-Fi change (on some phones after a while) Android switches Wireless debugging off. Switch it on again when you want the virtual screen. You do not pair again." to
+            "بعد إعادة التشغيل أو تغيير شبكة Wi-Fi (وفي بعض الهواتف بعد مدة) يوقف أندرويد تصحيح الأخطاء اللاسلكي. فعّله عندما تريد الشاشة الافتراضية. لا تحتاج إلى الإقران من جديد.",
+        "Copy Composio address" to
+            "نسخ عنوان Composio",
+        "Open Composio" to
+            "فتح Composio",
+        "Gives the AI a second, virtual screen, so you keep using your phone while it works. Android switches it off after a restart or a Wi-Fi change (on some phones after a while). Switch it on again when you want it; pairing is kept." to
+            "تمنح الذكاء الاصطناعي شاشة ثانية افتراضية، فتواصل استخدام هاتفك أثناء عمله. يوقفها أندرويد بعد إعادة التشغيل أو تغيير شبكة Wi-Fi (وفي بعض الهواتف بعد مدة). فعّل التصحيح اللاسلكي عند الحاجة، فالإقران محفوظ."
+    )
+
+    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() }
 }

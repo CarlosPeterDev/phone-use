@@ -13,12 +13,21 @@ What's new:
 - A simpler layout with three tabs, grouped settings with search, and one Permissions page.
 - Dark, light or follow-the-phone theme, and the app's screens in Arabic.
 - Help & Guides is in Settings.
+- Wireless debugging is a four-step checklist with a picture guide, and shows the phone's own address.
+- Home has a Recommended permissions button; the intro and the Permissions page say why each one is needed.
+- A "help" action for the AI, returned also when a request is not understood.
+- A guide for using ChatGPT through Composio (not yet tested).
 - Update checks each time the app is opened; What's New shows the full release description with pictures.
 
 Fixed:
 - "Task finished" is now spoken: the voice alert is on unless you switch it off, is said again when the AI reports the end, and has a "Hear it now" test.
 - The screenshot permission stays on until you switch it off, instead of ending with the session.
 - Wireless debugging connects when Android does not announce its port: the app finds it on the phone.
+- Back returns to the page you came from.
+- Pairing and connecting also try every port at the phone's own address when the usual way fails.
+- Opening an app closes an assistant overlay that keeps the screen.
+- A virtual screen with no readable controls now returns a picture and says to tap by position.
+- "Another action is still running" waits longer before giving up.
 - Commands sent over Wireless debugging no longer hang until they time out.
 - If the virtual display's helper cannot start, the message now says why.
 

@@ -52,22 +52,37 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
             Panel { Note("Needs Android 11 or later.", Warn) }
             return@Page
         }
-        Panel("Status") {
-            Text(tr(if (paired) "Paired" else "Not paired"), color = if (paired) Good else Warn)
-            Note(tr("Developer options: %s · Wireless debugging: %s", tr(if (developer) "on" else "off"), tr(when (wireless) { true -> "on"; false -> "off"; null -> "unknown" })))
+        Note("It gives the AI a second, virtual screen. Do the steps in order; each one shows when it is done.")
+        Secondary("Step by step, with pictures") { go("guide:wireless") }
+        Panel("1. Developer options") {
+            if (developer) Note("Done", Good) else {
+                Note("Open About phone and tap \"Build number\" seven times. On Samsung it is under Software information.")
+                Secondary("Open About phone") { context.open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+            }
+        }
+        Panel("2. Wireless debugging") {
+            if (wireless == true) Note("Done", Good) else {
+                Note("Connect to Wi-Fi, then in Developer options switch on \"Wireless debugging\" and allow it for this network.")
+                Secondary("Open Developer options") { context.open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            }
+        }
+        Panel("3. Pair with a code") {
+            if (paired) Note("Done", Good)
+            Note("Tap Start pairing. Then in Wireless debugging tap \"Pair device with pairing code\" (the address on the main page is not enough) and type the 6 digits into Phone Use's notification.")
+            Primary(if (paired) "Pair again" else "Start pairing") {
+                if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else PairingService.start(context)
+            }
+            Secondary("Open Developer options") { context.open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+        }
+        Panel("4. Check") {
+            val addresses = remember(resumes, changes) { AdbLink.ownAddresses() }
+            Note(tr("This phone's address: %s. You never need to type it or the port.", addresses.joinToString().ifEmpty { tr("no network") }))
             if (result.isNotEmpty()) Note(result)
             if (paired) Secondary("Test connection") {
                 result = tr("Testing…")
                 AdbLink.test(context) { result = it; changes++ }
             }
-        }
-        Panel(if (paired) "Pair again" else "Pair") {
-            Note("1.  In Developer options switch on Wireless debugging.\n2.  Tap Start pairing here.\n3.  In Wireless debugging tap \"Pair device with pairing code\" and type the code into Phone Use's notification.")
-            if (!developer) Note("Developer options are off: in About phone, tap Build number seven times.", Warn)
-            Secondary("Open Developer options") { context.open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-            Primary("Start pairing") {
-                if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else PairingService.start(context)
-            }
+            Note("After a restart or a Wi-Fi change Android switches Wireless debugging off. Switch it on again; pairing is kept.")
         }
         Panel("What the AI may do") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

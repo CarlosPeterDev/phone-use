@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import dev.carlospeter.phoneuse.core.BackStack
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -25,28 +27,27 @@ import dev.carlospeter.phoneuse.core.Secrets
 
 private val tabs = listOf("home" to "Home", "activity" to "Activity", "settings" to "Settings")
 
-/** Where Back goes from each screen, which also says which tab it belongs to. */
-private fun parent(screen: String) = when (screen) {
-    "connect", "virtual", "activity", "settings" -> "home"
-    "rules" -> "ai"
-    "tutorials" -> "settings"
-    else -> if (screen.startsWith("guide:")) "help" else "settings"
-}
-
-private fun tab(screen: String): String = if (screen == "home" || tabs.any { it.first == screen }) screen
-    else if (screen == "connect" || screen == "virtual") "home" else "settings"
+val TABS = tabs.map { it.first }.toSet()
 
 @Composable
-fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
+fun Root(pages: List<String>, resumes: Int, go: (String) -> Unit, back: () -> Unit) = PhoneUseTheme {
+    val screen = pages.last()
+    // Keeps each page's scroll position and open sections for when Back returns to it.
+    val kept = rememberSaveableStateHolder()
     val app = App.instance
     var introSeen by remember(resumes, screen) { mutableStateOf(app.config.introSeen) }
     if (!introSeen) {
         Surface(Modifier.fillMaxSize()) {
-            Box(Modifier.safeDrawingPadding()) { Intro { app.config.introSeen = true; introSeen = true; go("home") } }
+            Box(Modifier.safeDrawingPadding()) { Intro(resumes) { next ->
+                app.config.introSeen = true
+                introSeen = true
+                go("home")
+                if (next != "home") go(next)
+            } }
         }
         return@PhoneUseTheme
     }
-    BackHandler(screen != "home") { go(parent(screen)) }
+    BackHandler(pages.size > 1) { back() }
     UpdatePrompt(screen, go)
     Scaffold(bottomBar = {
         NavigationBar {
@@ -56,12 +57,12 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
                     "activity" -> Icons.Filled.DateRange
                     else -> Icons.Filled.Settings
                 }
-                NavigationBarItem(tab(screen) == id, { go(id) }, { Icon(icon, null) }, label = { Text(tr(label)) })
+                NavigationBarItem(BackStack.tab(pages, TABS) == id, { go(id) }, { Icon(icon, null) }, label = { Text(tr(label)) })
             }
         }
     }) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (screen) {
+            kept.SaveableStateProvider(screen) { when (screen) {
                 "connect" -> Connect(resumes, go)
                 "activity" -> Activity()
                 "settings" -> SettingsScreen(go)
@@ -77,7 +78,7 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
                 "rules" -> RulesScreen(go)
                 "lock" -> LockRecoveryScreen(resumes)
                 else -> if (screen.startsWith("guide:")) TutorialScreen(screen.removePrefix("guide:"), go) else Home(resumes, go)
-            }
+            } }
         }
     }
 }

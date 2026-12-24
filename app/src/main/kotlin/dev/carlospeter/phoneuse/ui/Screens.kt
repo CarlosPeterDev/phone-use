@@ -35,7 +35,7 @@ internal fun Context.browse(address: String) {
     open(intent)
 }
 
-private fun Context.copy(label: String, text: String) =
+internal fun Context.copy(label: String, text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
 
 /** A real request through the public address, the same way an AI client would make it. */
@@ -94,6 +94,7 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
                     OutlinedButton({ go("guide:${ai.id}") }, Modifier.weight(1f)) { Text(tr("Steps")) }
                 }
             }
+            Link("ChatGPT through Composio", "If your address changes often") { go("guide:composio") }
             if (linked.isNotEmpty()) Note(tr("Linked: %s", linked.joinToString()), Good)
         }
         Expandable("Other clients (bearer token)", advanced, { advanced = !advanced }) {

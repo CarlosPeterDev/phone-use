@@ -69,8 +69,9 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
         Panel {
             var shots by remember(resumes) { mutableStateOf(App.instance.config.screenshots) }
             Toggle("Allow screenshots", "Stays on until you switch it off", shots) { shots = it; App.instance.config.screenshots = it }
-            val missing = remember(resumes, changes, screenService) { permissions(context).count { !it.granted } }
-            Link("Permissions", if (missing == 0) tr("Everything is allowed") else tr("%d not allowed yet", missing)) { go("permissions") }
+            val missing = remember(resumes, changes, screenService) { permissions(context).count { !it.granted && it.level != Level.OPTIONAL } }
+            if (missing > 0) Primary(tr("Recommended permissions (%d left)", missing)) { go("permissions") }
+            else Link("Permissions", "The recommended ones are allowed") { go("permissions") }
             val why = remember(resumes, virtualOpen) { App.instance.virtual.unavailableReason() }
             Link("Virtual screen", when {
                 virtualOpen -> "In use now. Watch it or take over."

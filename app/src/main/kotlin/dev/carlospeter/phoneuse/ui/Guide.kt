@@ -3,6 +3,7 @@ package dev.carlospeter.phoneuse.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.carlospeter.phoneuse.tr
@@ -64,11 +65,11 @@ internal val capabilities = listOf(
 @Composable
 internal fun Bullets(items: List<String>) = items.forEach { Note("•  ${tr(it)}") }
 
-/** Shown once, before anything else, and skippable. */
+/** Shown once, before anything else, and skippable. [done] takes the page to open next. */
 @Composable
-internal fun Intro(done: () -> Unit) {
-    var page by remember { mutableIntStateOf(0) }
-    Page(listOf("Phone Use", "What works well", "Set up", "Ready")[page]) {
+internal fun Intro(resumes: Int, done: (String) -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    Page(listOf("Phone Use", "What works well", "What to allow", "Set up", "Ready")[page]) {
         when (page) {
             0 -> Panel {
                 Note("Phone Use lets an AI app, such as Gemini on the web, operate this phone when you ask it to.")
@@ -79,7 +80,11 @@ internal fun Intro(done: () -> Unit) {
                 Panel("Real limitations") { Bullets(limits) }
                 Panel("What works well") { Bullets(good) }
             }
-            2 -> Panel {
+            2 -> {
+                Note("Only screen control is required. Allow the recommended ones now or later from Home.")
+                PermissionList(resumes) { done("adb") }
+            }
+            3 -> Panel {
                 Note("1.  Set a connection password.")
                 Note("2.  Turn on screen control in Accessibility settings. The app shows how, including the \"restricted settings\" step.")
                 Note("3.  Allow notifications, so you hear when a task is done.")
@@ -88,7 +93,7 @@ internal fun Intro(done: () -> Unit) {
             }
             else -> Panel { Note("The Home screen walks through each step. You can read all of this again in Settings, Help and guides.") }
         }
-        Primary(if (page == 3) "Start setup" else "Next") { if (page == 3) done() else page++ }
-        if (page < 3) TextButton(done, Modifier.fillMaxWidth()) { Text(tr("Skip")) }
+        Primary(if (page == 4) "Start setup" else "Next") { if (page == 4) done("home") else page++ }
+        if (page < 4) TextButton({ done("home") }, Modifier.fillMaxWidth()) { Text(tr("Skip")) }
     }
 }

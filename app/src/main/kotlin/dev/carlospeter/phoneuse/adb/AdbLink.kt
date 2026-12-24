@@ -12,7 +12,9 @@ import dev.carlospeter.phoneuse.core.ToolException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.android.AdbMdns
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
@@ -32,7 +34,10 @@ enum class LinkProblem(val message: String) {
 /** The shell identity Android debugging gives. Root is neither needed nor accepted. */
 internal const val SHELL_UID = 2000
 
-/** Android debugging is only ever reached on this phone itself, never at an address found on the network. */
+/**
+ * Android debugging is only ever reached on this phone itself: the loopback address first, then the phone's own
+ * network addresses. Never at an address found on the network.
+ */
 private const val LOCAL = "127.0.0.1"
 private const val TAG = "PhoneUseAdb"
 private val EXIT_LINE = Regex("\\[exit (\\d+)]\\s*$")
@@ -110,6 +115,16 @@ object AdbLink {
     fun developerOptions(context: Context) =
         Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
 
+    /** The phone's own IPv4 addresses on its networks, Wi-Fi first. */
+    fun ownAddresses(): List<String> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .sortedByDescending { it.name.startsWith("wlan") }
+            .flatMap { it.inetAddresses.toList() }
+            .filterIsInstance<Inet4Address>()
+            .mapNotNull { it.hostAddress }
+    }.getOrDefault(emptyList())
+
     /** The port Android debugging announces on this phone; null when it is not on. */
     private fun discover(context: Context, type: String, timeoutMs: Long): Int? {
         val port = AtomicInteger(-1)
@@ -126,15 +141,26 @@ object AdbLink {
         val app = context.applicationContext
         problem = null
         worker.execute {
-            val paired = runCatching {
-                val port = knownPort ?: discover(app, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 8_000) ?: error("No pairing screen found")
-                AdbIdentity.load(app).pair(LOCAL, port, code)
-            }.onFailure { Log.w(TAG, "pairing failed: ${it.javaClass.simpleName}") }.getOrDefault(false)
+            val paired = pairOnAny(app, code, knownPort)
             main.post {
                 if (paired) prefs(app).edit().putBoolean("paired", true).apply() else problem = LinkProblem.PAIRING_FAILED
                 done(paired)
             }
         }
+    }
+
+    /**
+     * Pairs on the port the notification saw or Android announces; when there is none, or it fails, tries the other
+     * open ports of this phone, at its loopback address and then its own network addresses.
+     */
+    private fun pairOnAny(context: Context, code: String, knownPort: Int?): Boolean {
+        val identity = AdbIdentity.load(context)
+        fun at(host: String, port: Int) = runCatching { identity.pair(host, port, code) }
+            .onFailure { Log.w(TAG, "pairing failed on a port: ${it.javaClass.simpleName}") }.getOrDefault(false)
+        val announced = knownPort ?: runCatching { discover(context, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 8_000) }.getOrNull()
+        val hosts = listOf(LOCAL) + ownAddresses()
+        if (announced != null && hosts.any { at(it, announced) }) return true
+        return hosts.any { host -> (openPorts(host) - listOfNotNull(announced).toSet()).any { at(host, it) } }
     }
 
     /** Hands over the helper, starting it first if needed; null when it cannot be had. */
@@ -179,9 +205,9 @@ object AdbLink {
      * Ports something is listening on, on this phone itself, in the range Android picks the debugging port from.
      * For phones that do not announce the port. Refused connections return at once, so this takes a few seconds at most.
      */
-    internal fun openPorts(): List<Int> {
+    internal fun openPorts(host: String = LOCAL): List<Int> {
         val found = mutableListOf<Int>()
-        val address = InetAddress.getByName(LOCAL)
+        val address = InetAddress.getByName(host)
         for (port in 30_000..65_535) {
             if (found.size >= 8) break
             runCatching { Socket().use { it.connect(InetSocketAddress(address, port), 100); found += port } }
@@ -189,10 +215,10 @@ object AdbLink {
         return found
     }
 
-    private fun attempt(context: Context, port: Int): Pair<AdbIdentity?, String> {
+    private fun attempt(context: Context, port: Int, host: String = LOCAL): Pair<AdbIdentity?, String> {
         val adb = AdbIdentity.load(context)
         val failure = try {
-            if (adb.connect(LOCAL, port)) {
+            if (adb.connect(host, port)) {
                 prefs(context).edit().putInt("port", port).apply()
                 detail += "; connected on $port"
                 return adb to ""
@@ -229,6 +255,14 @@ object AdbLink {
             val (adb, failure) = runCatching { attempt(context, port) }.getOrElse { null to "port $port: ${it.javaClass.simpleName}" }
             if (adb != null) return adb to port
             lastFailure = failure
+        }
+        // Last resort: the same ports at the phone's own network address, for phones that refuse the loopback one.
+        for (host in ownAddresses()) {
+            for (port in (ports + openPorts(host)).distinct()) {
+                val (adb, failure) = runCatching { attempt(context, port, host) }.getOrElse { null to "port $port: ${it.javaClass.simpleName}" }
+                if (adb != null) return adb to port
+                lastFailure = failure
+            }
         }
         if (ports.isEmpty() && others.isEmpty()) problem = LinkProblem.NO_WIRELESS_DEBUGGING
         else detail += "; $lastFailure"

@@ -724,7 +724,8 @@ def main():
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
     update_screens()
-    if API >= 30:
+    # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.
+    if API >= 35:
         pairing()
 
 

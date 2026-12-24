@@ -26,7 +26,9 @@ See `result.txt` on each evidence branch for what passed on which Android versio
 virtual display on 14 and 15, the update prompt and release text, timed sequences and the finished notification.
 Changed for 2.4: `core/` (Mcp, Tools, Tasks, Updates, Markdown, Rules, TaskContext, AdbCommands, tests), `app/`
 (adb/, VirtualScreen, Routing, AdbActions, UpdateCheck, Announcer, Config, ui/), `ci/e2e.py`.
-Remaining: try 2.4.0-beta.1 on a real phone; merge PR 1 and publish stable 2.4.0 when the owner says so.
+beta.2: on the owner's tablet beta.1 failed Test connection (port not announced, stale saved port). Fixed with a
+search of 127.0.0.1 and an exit-line read; the emulator test now pairs for real and starts the helper over it.
+Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested
 A physical phone; a real Gemini session with the new actions; Claude or ChatGPT accounts; tunnel behaviour on internet loss; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;

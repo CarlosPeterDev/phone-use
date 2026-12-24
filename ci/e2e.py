@@ -551,9 +551,12 @@ def pairing():
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     adb("shell", "am", "force-stop", "com.android.settings")
-    adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
-    time.sleep(5)
-    allow_network()
+    for _ in range(3):
+        print(adb("shell", "am", "start", "-W", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS").strip())
+        time.sleep(5)
+        allow_network()
+        if any("developer options" in t.lower() for t, _, _ in texts()):
+            break
     tap_text("Wireless debugging")
     allow_network()
     if not any(t.startswith("Pair device") for t, _, _ in texts()):

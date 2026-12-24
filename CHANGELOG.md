@@ -13,6 +13,9 @@ What's new:
 Fixed:
 - "Task finished" is now spoken: the voice alert is on unless you switch it off, is said again when the AI reports the end, and has a "Hear it now" test.
 - The screenshot permission stays on until you switch it off, instead of ending with the session.
+- Wireless debugging connects when Android does not announce its port: the app finds it on the phone.
+- Commands sent over Wireless debugging no longer hang until they time out.
+- If the virtual display's helper cannot start, the message now says why.
 
 ## 2.3.1
 

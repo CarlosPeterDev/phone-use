@@ -2,6 +2,8 @@
 through MCP, then does the same handshake through a real Quick Tunnel. Writes out/result.txt."""
 import base64, hashlib, json, os, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
+from xml.etree import ElementTree
+
 PKG = "dev.carlospeter.phoneuse.dev"
 SERVICE = PKG + "/dev.carlospeter.phoneuse.ScreenService"
 PASSWORD = "emulator-test-password"
@@ -503,11 +505,11 @@ def texts():
     """What uiautomator sees, as (text, x, y)."""
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
     found = []
-    for node in re.findall(r"<node [^>]*>", adb("shell", "cat", "/sdcard/ui.xml")):
-        text = re.search(r' text="([^"]*)"', node).group(1)
-        b = [int(n) for n in re.findall(r"\d+", re.search(r'bounds="([^"]*)"', node).group(1))]
-        if text:
-            found.append((text, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    xml = adb("shell", "cat", "/sdcard/ui.xml")
+    for node in ElementTree.fromstring(xml).iter("node") if xml.startswith("<?xml") else []:
+        b = [int(n) for n in re.findall(r"\d+", node.get("bounds", ""))]
+        if node.get("text"):
+            found.append((node.get("text"), (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
     return found
 
 
@@ -542,7 +544,12 @@ def pairing():
     adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
     time.sleep(3)
     tap_text("Wireless debugging")
-    tap_text("Allow", scrolls=1)
+    if not any(t.startswith("Pair device") for t, _, _ in texts()):
+        # Off until confirmed for this network.
+        tap_text("Use wireless debugging", scrolls=1)
+        tap_text("Always allow on this network", scrolls=1)
+        tap_text("Allow", scrolls=1)
+        time.sleep(3)
     shot("wireless-debugging")
     if not check_step(tap_text("Pair device with pairing code", scrolls=4), "the pairing code dialog opens"):
         return

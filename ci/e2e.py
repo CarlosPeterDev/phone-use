@@ -513,11 +513,11 @@ def texts():
     return found
 
 
-def tap_text(wanted, scrolls=12):
+def tap_text(wanted, scrolls=12, exact=False):
     for _ in range(scrolls):
         seen = texts()
         for text, x, y in seen:
-            if text.lower().startswith(wanted.lower()):
+            if text.lower() == wanted.lower() or (not exact and text.lower().startswith(wanted.lower())):
                 adb("shell", "input", "tap", str(x), str(y))
                 time.sleep(3)
                 return True
@@ -536,6 +536,13 @@ def logged(key, wait=60):
     return ""
 
 
+def allow_network():
+    """Android asks once per Wi-Fi network before Wireless debugging stays on."""
+    if any(t == "Allow" for t, _, _ in texts()):
+        tap_text("Always allow on this network", scrolls=1, exact=True)
+        tap_text("Allow", scrolls=1, exact=True)
+
+
 def pairing():
     """Pairs with Android's real Wireless debugging and connects, as the owner's phone would."""
     adb("shell", "settings", "put", "global", "development_settings_enabled", "1")
@@ -543,13 +550,13 @@ def pairing():
     time.sleep(3)
     adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
     time.sleep(3)
+    allow_network()
     tap_text("Wireless debugging")
+    allow_network()
     if not any(t.startswith("Pair device") for t, _, _ in texts()):
         # Off until confirmed for this network.
         tap_text("Use wireless debugging", scrolls=1)
-        tap_text("Always allow on this network", scrolls=1)
-        tap_text("Allow", scrolls=1)
-        time.sleep(3)
+        allow_network()
     shot("wireless-debugging")
     if not check_step(tap_text("Pair device with pairing code", scrolls=4), "the pairing code dialog opens"):
         return
@@ -569,6 +576,10 @@ def pairing():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(3)
     print("tls port property:", adb("shell", "getprop", "service.adb.tls.port").strip())
+    open_port = adb("shell", "getprop", "service.adb.tls.port").strip()
+    send("--es scan yes")
+    scanned = logged("scan", 90)
+    check(not open_port or open_port in scanned.split(","), "the port search finds Android's debugging port", f"{open_port} in {scanned}")
     send("--es adbtest yes")
     result = logged("adbtest")
     check(result.startswith("Connected"), "Test connection", result)

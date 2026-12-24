@@ -12,6 +12,9 @@ import dev.carlospeter.phoneuse.core.ToolException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.android.AdbMdns
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.CountDownLatch
@@ -32,6 +35,7 @@ internal const val SHELL_UID = 2000
 /** Android debugging is only ever reached on this phone itself, never at an address found on the network. */
 private const val LOCAL = "127.0.0.1"
 private const val TAG = "PhoneUseAdb"
+private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 
 /**
  * Phone Use's own connection to this phone's Wireless debugging. It is used for three things only: pairing,
@@ -170,29 +174,63 @@ object AdbLink {
         return listOfNotNull(announced, property, saved).distinct()
     }
 
-    /** Connects to the first candidate that answers. Returns the connected identity and port, or a problem. */
+    /**
+     * Ports something is listening on, on this phone itself, in the range Android picks the debugging port from.
+     * For phones that do not announce the port. Refused connections return at once, so this takes a few seconds at most.
+     */
+    internal fun openPorts(): List<Int> {
+        val found = mutableListOf<Int>()
+        val address = InetAddress.getByName(LOCAL)
+        for (port in 30_000..65_535) {
+            if (found.size >= 8) break
+            runCatching { Socket().use { it.connect(InetSocketAddress(address, port), 100); found += port } }
+        }
+        return found
+    }
+
+    private fun attempt(context: Context, port: Int): Pair<AdbIdentity?, String> {
+        val adb = AdbIdentity.load(context)
+        val failure = try {
+            if (adb.connect(LOCAL, port)) {
+                prefs(context).edit().putInt("port", port).apply()
+                detail += "; connected on $port"
+                return adb to ""
+            }
+            "port $port refused the connection"
+        } catch (e: AdbPairingRequiredException) {
+            throw e
+        } catch (e: AdbAuthenticationFailedException) {
+            throw e
+        } catch (e: Exception) {
+            "port $port: ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}".trim()
+        }
+        runCatching { adb.disconnect() }
+        return null to failure
+    }
+
+    /** Connects to the first port that answers. Returns the connected identity and port, or sets a problem. */
     private fun connectAny(context: Context): Pair<AdbIdentity, Int>? {
+        problem = null
         val ports = candidatePorts(context)
-        if (ports.isEmpty()) { problem = LinkProblem.NO_WIRELESS_DEBUGGING; return null }
         var lastFailure = ""
         for (port in ports) {
-            repeat(2) { attempt ->
-                val adb = AdbIdentity.load(context)
-                try {
-                    if (adb.connect(LOCAL, port)) { prefs(context).edit().putInt("port", port).apply(); detail += "; connected on $port"; return adb to port }
-                    lastFailure = "port $port refused the connection"
-                } catch (e: AdbPairingRequiredException) {
-                    throw e
-                } catch (e: AdbAuthenticationFailedException) {
-                    throw e
-                } catch (e: Exception) {
-                    lastFailure = "port $port: ${e.javaClass.simpleName}"
-                }
-                runCatching { adb.disconnect() }
-                if (attempt == 0) Thread.sleep(800)
+            repeat(2) { round ->
+                val (adb, failure) = attempt(context, port)
+                if (adb != null) return adb to port
+                lastFailure = failure
+                if (round == 0) Thread.sleep(800)
             }
         }
-        detail += "; $lastFailure"
+        // The port changes every time Wireless debugging is switched on, so a remembered one is often stale.
+        val others = openPorts() - ports.toSet()
+        detail += "; searched this phone: ${others.size} other open port(s)"
+        for (port in others) {
+            val (adb, failure) = runCatching { attempt(context, port) }.getOrElse { null to "port $port: ${it.javaClass.simpleName}" }
+            if (adb != null) return adb to port
+            lastFailure = failure
+        }
+        if (ports.isEmpty() && others.isEmpty()) problem = LinkProblem.NO_WIRELESS_DEBUGGING
+        else detail += "; $lastFailure"
         return null
     }
 
@@ -236,19 +274,42 @@ object AdbLink {
                     }
                 }
             }
-            return if (expecting.arrived.await(20, TimeUnit.SECONDS)) null else LinkProblem.HELPER_FAILED
+            if (expecting.arrived.await(20, TimeUnit.SECONDS)) return null
+            detail += "; helper said: ${helperLog(adb)}"
+            return LinkProblem.HELPER_FAILED
         } catch (e: AdbPairingRequiredException) {
             return LinkProblem.NOT_PAIRED
         } catch (e: AdbAuthenticationFailedException) {
             return LinkProblem.NOT_PAIRED
         } catch (e: Exception) {
             Log.w(TAG, "could not start the helper: ${e.javaClass.simpleName}")
+            detail += "; ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}"
             return LinkProblem.HELPER_FAILED
         } finally {
             expected = null
             runCatching { identity?.disconnect() }
         }
     }
+
+    /** The end of what the helper printed, to say why it did not come back. */
+    private fun helperLog(adb: AdbIdentity): String = runCatching {
+        adb.openStream("shell:grep -v '^[[:space:]]*at ' $HELPER_LOG | tail -n 4").use { stream ->
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    val input = stream.openInputStream()
+                    val buffer = ByteArray(1024)
+                    while (out.length < 600) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        synchronized(out) { out.append(String(buffer, 0, n)) }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            reader.join(3_000)
+            synchronized(out) { out.toString() }.trim().replace('\n', ' ').take(600).ifEmpty { "nothing" }
+        }
+    }.getOrDefault("unreadable")
 
     private val shellLock = Any()
 
@@ -321,7 +382,7 @@ object AdbLink {
         require(token.length == 32 && token.all { it in '0'..'9' || it in 'a'..'f' })
         require(userId >= 0)
         return "CLASSPATH='$apk' setsid /system/bin/app_process /system/bin --nice-name=phoneuse_display " +
-            "${ServerMain::class.java.name} $token $userId $packageName </dev/null >/dev/null 2>&1 & sleep 2; echo started"
+            "${ServerMain::class.java.name} $token $userId $packageName </dev/null >$HELPER_LOG 2>&1 & sleep 2; echo started"
     }
 
     /** Called on a binder thread once the helper runs. Accepted only from shell, with the one-time token. */

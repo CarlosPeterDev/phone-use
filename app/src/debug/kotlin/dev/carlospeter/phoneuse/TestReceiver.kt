@@ -39,6 +39,7 @@ class TestReceiver : BroadcastReceiver() {
             Log.i("PhoneUseTest", "adbtest=$result")
             thread { Log.i("PhoneUseTest", "adbshell=" + runCatching { AdbLink.shell(context, "id -u") }.getOrElse { it.message }) }
         }
+        if (intent.hasExtra("scan")) thread { Log.i("PhoneUseTest", "scan=" + AdbLink.openPorts().joinToString(",")) }
         intent.getStringExtra("release")?.let { encoded ->
             val body = String(Base64.decode(encoded, Base64.DEFAULT))
             UpdateCheck.show(Update(Version(99, 0, 0), "v99.0.0", body, "", 12_000_000, "", "2027-01-02T03:04:05Z"))

@@ -22,6 +22,11 @@
 
 ## Tested
 See `result.txt` on each evidence branch for what passed on which Android version.
+2.4 (commit b735553): 107 core checks, lint and all emulator checks passed on Android 10, 14 and 15, including a real
+virtual display on 14 and 15, the update prompt and release text, timed sequences and the finished notification.
+Changed for 2.4: `core/` (Mcp, Tools, Tasks, Updates, Markdown, Rules, TaskContext, AdbCommands, tests), `app/`
+(adb/, VirtualScreen, Routing, AdbActions, UpdateCheck, Announcer, Config, ui/), `ci/e2e.py`.
+Remaining: try 2.4.0-beta.1 on a real phone; merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested
 A physical phone; a real Gemini session with the new actions; Claude or ChatGPT accounts; tunnel behaviour on internet loss; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;

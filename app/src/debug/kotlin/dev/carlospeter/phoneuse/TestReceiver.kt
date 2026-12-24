@@ -10,6 +10,7 @@ import dev.carlospeter.phoneuse.core.Decision
 import dev.carlospeter.phoneuse.core.Secrets
 import dev.carlospeter.phoneuse.core.Update
 import dev.carlospeter.phoneuse.core.Version
+import kotlin.concurrent.thread
 
 class TestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,6 +29,15 @@ class TestReceiver : BroadcastReceiver() {
         if (intent.hasExtra("helper")) Log.i("PhoneUseTest", "helper=${AdbLink.expectHelper(context)}")
         intent.getStringExtra("rule")?.split(':')?.let { (id, decision) ->
             config.setRule(id, id, Decision.entries.firstOrNull { it.name == decision })
+        }
+        // The real pairing and connection, against the emulator's own Wireless debugging.
+        intent.getStringExtra("pair")?.let { code ->
+            val port = intent.getIntExtra("pairport", 0).takeIf { it > 0 }
+            AdbLink.pair(context, code, port) { Log.i("PhoneUseTest", "paired=$it") }
+        }
+        if (intent.hasExtra("adbtest")) AdbLink.test(context) { result ->
+            Log.i("PhoneUseTest", "adbtest=$result")
+            thread { Log.i("PhoneUseTest", "adbshell=" + runCatching { AdbLink.shell(context, "id -u") }.getOrElse { it.message }) }
         }
         intent.getStringExtra("release")?.let { encoded ->
             val body = String(Base64.decode(encoded, Base64.DEFAULT))

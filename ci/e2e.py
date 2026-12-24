@@ -499,6 +499,82 @@ def update_screens():
     shot("whats-new", "updates", 6)
 
 
+def texts():
+    """What uiautomator sees, as (text, x, y)."""
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    found = []
+    for node in re.findall(r"<node [^>]*>", adb("shell", "cat", "/sdcard/ui.xml")):
+        text = re.search(r' text="([^"]*)"', node).group(1)
+        b = [int(n) for n in re.findall(r"\d+", re.search(r'bounds="([^"]*)"', node).group(1))]
+        if text:
+            found.append((text, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    return found
+
+
+def tap_text(wanted, scrolls=12):
+    for _ in range(scrolls):
+        seen = texts()
+        for text, x, y in seen:
+            if text.lower().startswith(wanted.lower()):
+                adb("shell", "input", "tap", str(x), str(y))
+                time.sleep(3)
+                return True
+        adb("shell", "input", "swipe", "500", "1600", "500", "700", "400")
+        time.sleep(1)
+    print("not found:", wanted, [t for t, _, _ in seen][:30])
+    return False
+
+
+def logged(key, wait=60):
+    for _ in range(wait):
+        found = re.findall(key + r"=(.*)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+        if found:
+            return found[-1].strip()
+        time.sleep(1)
+    return ""
+
+
+def pairing():
+    """Pairs with Android's real Wireless debugging and connects, as the owner's phone would."""
+    adb("shell", "settings", "put", "global", "development_settings_enabled", "1")
+    adb("shell", "settings", "put", "global", "adb_wifi_enabled", "1")
+    time.sleep(3)
+    adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+    time.sleep(3)
+    tap_text("Wireless debugging")
+    tap_text("Allow", scrolls=1)
+    shot("wireless-debugging")
+    if not check_step(tap_text("Pair device with pairing code", scrolls=4), "the pairing code dialog opens"):
+        return
+    seen = [t for t, _, _ in texts()]
+    code = next((t for t in seen if re.fullmatch(r"\d{6}", t)), None)
+    port = next((int(t.rsplit(":", 1)[1]) for t in seen if re.fullmatch(r"[\d.]+:\d+", t)), 0)
+    if not check_step(bool(code), "a pairing code is shown " + str(seen[:12])):
+        return
+    adb("logcat", "-c")
+    send(f"--es pair {code}")  # No port given: the app has to find it, as with the notification.
+    paired = logged("paired")
+    check(paired == "true", "pairing with the code, port found by the app", paired)
+    if paired != "true":
+        send(f"--es pair {code} --ei pairport {port}")
+        time.sleep(10)
+        check(logged("paired") == "true", "pairing with the port given", logged("paired"))
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(3)
+    print("tls port property:", adb("shell", "getprop", "service.adb.tls.port").strip())
+    send("--es adbtest yes")
+    result = logged("adbtest")
+    check(result.startswith("Connected"), "Test connection", result)
+    reply = logged("adbshell")
+    check(reply == "2000", "a command runs as shell", reply)
+    print(adb("logcat", "-d", "-s", "PhoneUseAdb:*"))
+
+
+def check_step(ok, name):
+    check(ok, name)
+    return ok
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
@@ -621,6 +697,8 @@ def main():
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
     update_screens()
+    if API >= 30:
+        pairing()
 
 
 try:

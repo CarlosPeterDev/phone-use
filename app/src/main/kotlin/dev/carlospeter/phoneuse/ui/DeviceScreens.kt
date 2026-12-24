@@ -7,6 +7,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -48,11 +53,11 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
             return@Page
         }
         Panel("Status") {
-            Text(if (paired) "Paired" else "Not paired", color = if (paired) Good else Warn)
-            Note("Developer options: ${if (developer) "on" else "off"} · Wireless debugging: ${when (wireless) { true -> "on"; false -> "off"; null -> "unknown" }}")
+            Text(tr(if (paired) "Paired" else "Not paired"), color = if (paired) Good else Warn)
+            Note(tr("Developer options: %s · Wireless debugging: %s", tr(if (developer) "on" else "off"), tr(when (wireless) { true -> "on"; false -> "off"; null -> "unknown" })))
             if (result.isNotEmpty()) Note(result)
             if (paired) Secondary("Test connection") {
-                result = "Testing…"
+                result = tr("Testing…")
                 AdbLink.test(context) { result = it; changes++ }
             }
         }
@@ -66,11 +71,11 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
         }
         Panel("What the AI may do") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Let the AI use it", Modifier.weight(1f))
+                Text(tr("Let the AI use it"), Modifier.weight(1f))
                 Switch(access, { access = it; config.adbAccess = it; if (!it) Thread { App.instance.virtual.close() }.start() })
             }
             Note("A virtual display, and fixed file and app queries (those also need Full control). No free shell. Reading other apps' folders asks you first.", Warn)
-            Secondary("Watch the virtual display") { go("virtual") }
+            Secondary("Watch or control the virtual screen") { go("virtual") }
         }
         if (paired) Secondary("Forget pairing and delete the key") {
             Thread { App.instance.virtual.close() }.start()
@@ -83,47 +88,96 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
     }
 }
 
-/** What the AI is doing on the second screen; the owner can touch it too. */
+/** The second screen: what the AI is doing there, and the owner's own use of it. */
 @Composable
-internal fun VirtualViewer() {
+internal fun VirtualViewer(go: (String) -> Unit) {
+    val context = LocalContext.current
     val screen = App.instance.virtual
     val frame by screen.frames.collectAsStateWithLifecycle()
+    val open by screen.live.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    val why = remember(open) { screen.unavailableReason() }
     fun act(work: () -> Unit) {
-        scope.launch(Dispatchers.IO) { runCatching(work) }
+        scope.launch(Dispatchers.IO) {
+            busy = true
+            problem = runCatching(work).exceptionOrNull()?.message.orEmpty()
+            busy = false
+        }
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Virtual display", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Virtual screen"), style = MaterialTheme.typography.titleLarge)
+        if (problem.isNotEmpty()) Note(problem, Warn)
         val shown = frame
         if (shown == null) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Note("Nothing is open there. It appears when the AI uses it.") }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Note(if (busy) "Starting…" else why ?: "Nothing is open there. Open an app, or let the AI use it.")
+            }
         } else {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Image(shown.asImageBitmap(), "The virtual display", Modifier.aspectRatio(screen.width.toFloat() / screen.height)
-                    .pointerInput(Unit) {
-                        detectTapGestures { at ->
-                            val x = at.x * screen.width / size.width
-                            val y = at.y * screen.height / size.height
-                            act { screen.touch(x, y, x, y) }
+                // The picture is never mirrored, whatever the language.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Image(shown.asImageBitmap(), tr("Virtual screen"), Modifier.aspectRatio(screen.width.toFloat() / screen.height)
+                        .pointerInput(Unit) {
+                            detectTapGestures { at ->
+                                val x = at.x * screen.width / size.width
+                                val y = at.y * screen.height / size.height
+                                act { screen.touch(x, y, x, y) }
+                            }
                         }
-                    }
-                    .pointerInput(Unit) {
-                        var from = Offset.Zero
-                        var to = Offset.Zero
-                        detectDragGestures(onDragStart = { from = it; to = it }, onDragEnd = {
-                            val sx = screen.width.toFloat() / size.width
-                            val sy = screen.height.toFloat() / size.height
-                            val a = from
-                            val b = to
-                            act { screen.touch(a.x * sx, a.y * sy, b.x * sx, b.y * sy) }
-                        }) { change, _ -> to = change.position }
-                    }, contentScale = ContentScale.FillBounds)
+                        .pointerInput(Unit) {
+                            var from = Offset.Zero
+                            var to = Offset.Zero
+                            detectDragGestures(onDragStart = { from = it; to = it }, onDragEnd = {
+                                val sx = screen.width.toFloat() / size.width
+                                val sy = screen.height.toFloat() / size.height
+                                val a = from
+                                val b = to
+                                act { screen.touch(a.x * sx, a.y * sy, b.x * sx, b.y * sy) }
+                            }) { change, _ -> to = change.position }
+                        }, contentScale = ContentScale.FillBounds)
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ act { screen.press(android.view.KeyEvent.KEYCODE_BACK) } }) { Text("Back") }
-                OutlinedButton({ act { screen.close() } }) { Text("Close display") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text(tr("Type into the focused field")) }, singleLine = true)
+                OutlinedButton({ val value = text; text = ""; act { screen.type(value) } }, enabled = text.isNotEmpty()) { Text(tr("Send")) }
             }
         }
+        if (why == null || open) {
+            Buttons(*listOfNotNull<Pair<String, () -> Unit>>(
+                "Open an app" to { picking = true },
+                ("Back" to { act { screen.press(android.view.KeyEvent.KEYCODE_BACK) } }).takeIf { open },
+                ("Close screen" to { act { screen.close() } }).takeIf { open }
+            ).toTypedArray())
+            if (open && App.instance.config.floatingWindow) Secondary("Show floating window") {
+                screen.windowHidden.value = false
+                FloatingScreen.shown.value++
+            }
+        } else {
+            Primary("Set up Wireless debugging") { go("adb") }
+        }
+    }
+    if (picking) {
+        val apps = remember {
+            context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(context.packageManager).toString() to it.activityInfo.packageName }
+                .filter { it.second != context.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+        }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text(tr("Open an app")) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(apps) { (name, pkg) ->
+                        Text(name, Modifier.fillMaxWidth().clickable { picking = false; act { screen.launch(pkg) } }.padding(vertical = 14.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton({ picking = false }) { Text(tr("Cancel")) } }
+        )
     }
 }
 
@@ -151,11 +205,11 @@ internal fun RulesScreen(go: (String) -> Unit) {
         Note("Ask shows a card on the phone. No answer in 15 seconds means no.")
         all.forEach { (id, title, fallback) ->
             Panel {
-                Text(title.replaceFirstChar { it.uppercase() })
+                Text(tr(title).replaceFirstChar { it.uppercase() })
                 val current = saved[id]?.first ?: if (fallback == Decision.ASK && !config.askFirst) Decision.ALLOW else fallback
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(Decision.ALLOW to "Allow", Decision.ASK to "Ask", Decision.NEVER to "Never").forEach { (decision, label) ->
-                        FilterChip(current == decision, { config.setRule(id, title, decision); changes++ }, label = { Text(label) })
+                        FilterChip(current == decision, { config.setRule(id, title, decision); changes++ }, label = { Text(tr(label)) })
                     }
                 }
             }

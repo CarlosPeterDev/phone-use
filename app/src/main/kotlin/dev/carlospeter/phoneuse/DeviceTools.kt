@@ -49,6 +49,12 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     /** Screenshots are off until the owner allows them for the running session. */
     internal fun screenshotsAllowed() = app.config.screenshots || app.config.fullControl
 
+    internal fun screenChoice() = when (app.config.screenChoice) {
+        "virtual" -> "virtual display only"
+        "phone" -> "phone screen only"
+        else -> "you choose"
+    }
+
     internal fun hasService() = ScreenService.running.value != null
     internal fun paused() {
         if (BridgeService.state.value.paused) throw ToolException("paused", "The owner paused the session. Wait and try again later.")
@@ -247,7 +253,8 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                     "Full control (files, apps, Linux): ${if (app.config.fullControl) "on" else "off"}. All files access: ${if (Storage.allowed(context)) "on" else "off"}. " +
                     "Installing apps: ${if (context.packageManager.canRequestPackageInstalls()) "allowed" else "not allowed"}. " +
                     "Asks before risky actions: ${if (app.config.askFirst) "yes" else "no"}. " +
-                    "Wireless debugging: ${adbStatus()}. Virtual display: ${app.virtual.unavailableReason() ?: "available"}"
+                    "Wireless debugging: ${adbStatus()}. Virtual display: ${app.virtual.unavailableReason() ?: "available"}. " +
+                    "Screen the owner allows: ${screenChoice()}"
             )
         },
         Tool("apps", "Apps that can be opened, as name and package.") {

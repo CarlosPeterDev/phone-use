@@ -41,6 +41,10 @@ class VirtualScreen(private val context: Context) {
     /** What the display shows now, for the owner to watch. */
     val frames = MutableStateFlow<Bitmap?>(null)
     val open: Boolean get() = displayId >= 0
+    /** [open], for whatever has to follow it. */
+    val live = MutableStateFlow(false)
+    /** The owner closed the floating window; the display itself keeps running. */
+    val windowHidden = MutableStateFlow(false)
 
     /** Why it cannot be used, or null when it can. */
     fun unavailableReason(): String? = when {
@@ -81,6 +85,10 @@ class VirtualScreen(private val context: Context) {
         displayId = call { helper.create(images.surface, width, height, dpi) }
         call { helper.hideKeyboard(displayId) }
         service = helper
+        // A helper that dies takes its display with it, so the window must not stay.
+        runCatching { helper.asBinder().linkToDeath({ if (service === helper) close() }, 0) }
+        windowHidden.value = false
+        live.value = true
         return helper to displayId
     }
 
@@ -179,6 +187,7 @@ class VirtualScreen(private val context: Context) {
         val id = displayId
         service = null
         displayId = -1
+        live.value = false
         if (current != null && id >= 0) runCatching { current.release(id) }
         reader?.close()
         reader = null

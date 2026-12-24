@@ -426,6 +426,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             line(Settings.System.canWrite(context), "brightness_control level", "request_access access=write_settings"),
             line(adbReady(), "adb", "Wireless debugging is ${adbStatus()}"),
             line(app.virtual.unavailableReason() == null, "display=virtual", app.virtual.unavailableReason().orEmpty()),
+            "Screen the owner allows: ${screenChoice()}",
             "Never possible: unlocking the phone, reading passwords, other apps' private data without root."
         ).joinToString("\n"))
     },

@@ -363,7 +363,9 @@ class Mcp(
             "The owner may be using the phone at the same time. Help with what is on screen instead of starting over; " +
             "if the screen is not what you expect, read it again, and say so before switching apps. Files, notifications, " +
             "volume and Linux work without taking over the screen; where the virtual display is available, " +
-            "display=virtual works on a second screen while the owner keeps the phone. " +
+            "display=virtual works on a second screen while the owner keeps the phone. Choose the screen for each task: " +
+            "the virtual one for work that can run on its own, the phone's when the owner wants it there or an action only exists there. " +
+            "The owner can watch and touch the virtual screen, and may limit you to one of the two; if a result says so, follow it. " +
             "For a task with several steps, keep task_context up to date. Ask the user when a choice cannot safely be guessed. " +
             "If something seems impossible, check action device_info: files, apps, a Linux system (action linux) and settings pages may get you there, " +
             "and request_access opens the page where the owner can switch a missing capability on. " +

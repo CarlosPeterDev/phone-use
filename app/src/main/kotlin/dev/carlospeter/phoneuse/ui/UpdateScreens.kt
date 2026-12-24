@@ -42,16 +42,16 @@ internal fun UpdatePrompt(screen: String, go: (String) -> Unit) {
     fun later() { Updater.dismiss(context, update.tag); answered = update.tag }
     AlertDialog(
         onDismissRequest = ::later,
-        title = { Text("Phone Use ${update.tag} is available") },
+        title = { Text(tr("Phone Use %s is available", update.tag)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                releaseDate(update).takeIf { it.isNotEmpty() }?.let { Note("Released $it") }
-                Text(Markdown.preview(update.notes).ifBlank { NO_NOTES })
-                TextButton({ answered = update.tag; go("updates") }) { Text("See everything that's new") }
+                releaseDate(update).takeIf { it.isNotEmpty() }?.let { Note(tr("Released %s", it)) }
+                Text(Markdown.preview(update.notes).ifBlank { tr(NO_NOTES) })
+                TextButton({ answered = update.tag; go("updates") }) { Text(tr("See everything that's new")) }
             }
         },
-        confirmButton = { Button({ Updater.download(context); answered = update.tag; go("updates") }) { Text("Download update") } },
-        dismissButton = { TextButton(::later) { Text("Later") } }
+        confirmButton = { Button({ Updater.download(context); answered = update.tag; go("updates") }) { Text(tr("Download update")) } },
+        dismissButton = { TextButton(::later) { Text(tr("Later")) } }
     )
 }
 
@@ -64,8 +64,16 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
     val info = work.firstOrNull()
     val pending = remember(resumes, changes, info?.state) { Updater.pending(context) }
     LaunchedEffect(Unit) { if (!check.checked) UpdateCheck.run(context) }
-    Page("What's new") {
-        Note("Installed: ${BuildConfig.VERSION_NAME}")
+    var automatic by remember { mutableStateOf(App.instance.config.checkUpdates) }
+    Page("Updates") {
+        Note(tr("Installed: %s", BuildConfig.VERSION_NAME))
+        Panel {
+            Toggle("Check automatically", "When you open the app, and twice a day, from the official GitHub releases.", automatic) {
+                automatic = it
+                App.instance.config.checkUpdates = it
+                Updater.schedule(context, it)
+            }
+        }
         if (pending != null) Panel("Ready to install") {
             Note("Downloaded and verified. Android will ask you to confirm. It stays here until you install or delete it.")
             Primary("Install update") { Updater.install(context) }
@@ -76,7 +84,7 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
             LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
             Note(if (info.state == WorkInfo.State.ENQUEUED) "Waiting for a network" else "$percent%")
         }
-        if (info?.state == WorkInfo.State.FAILED) Note("Download failed: ${info.outputData.getString("error") ?: "unknown error"}", Warn)
+        if (info?.state == WorkInfo.State.FAILED) Note(tr("Download failed: %s", info.outputData.getString("error") ?: "unknown error"), Warn)
         check.error?.let { Note(it, Warn) }
         val update = check.update
         when {
@@ -87,11 +95,11 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
                 Secondary("Later") { Updater.dismiss(context, update.tag); go("home") }
             }
             check.checking -> Row { CircularProgressIndicator(Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Note("Checking…") }
-            check.checked && check.error == null -> Panel { Text("You have the newest release.", color = Good) }
+            check.checked && check.error == null -> Panel { Text(tr("You have the newest release."), color = Good) }
         }
         update?.skipped?.forEach { older ->
             var open by remember(older.tag) { mutableStateOf(false) }
-            Expandable("Also new in ${older.tag}", open, { open = !open }) {
+            Expandable(tr("Also new in %s", older.tag), open, { open = !open }) {
                 if (older.notes.isBlank()) Note(NO_NOTES) else MarkdownText(older.notes)
             }
         }

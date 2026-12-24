@@ -1,5 +1,7 @@
 package dev.carlospeter.phoneuse
 
+import androidx.compose.runtime.LaunchedEffect
+import dev.carlospeter.phoneuse.ui.darkNow
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,10 +19,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        enableEdgeToEdge()
         intent.getStringExtra("screen")?.let { screen.value = it }
-        setContent { Root(screen.value, resumes.intValue) { screen.value = it } }
+        setContent {
+            // The bars follow the app's theme, which may differ from the phone's.
+            val night = darkNow()
+            LaunchedEffect(night) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (night) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            Root(screen.value, resumes.intValue) { screen.value = it }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

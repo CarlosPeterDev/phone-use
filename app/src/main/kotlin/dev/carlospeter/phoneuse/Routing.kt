@@ -17,7 +17,14 @@ private val ACTS = setOf("tap", "swipe", "type", "key", "press_key", "double_tap
 private val BY_POSITION = setOf("tap", "swipe", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll")
 private val ON_VIRTUAL = setOf("open_app", "get_screen", "screenshot", "tap", "swipe", "scroll", "type", "press_key")
 
-private val display = Param("display", Type.STRING, "phone (default), or virtual: a second screen the owner is not using",
+/** Actions that use the phone's own screen and have no version for the virtual display. */
+private val PHONE_SCREEN_ONLY = setOf("key", "settings", "open_url", "open_file", "install_app", "uninstall_app", "request_access",
+    "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "clear_text", "append_text", "select_text",
+    "get_element_details", "wait_for_element", "wait_for_text", "wait_for_screen_change", "wait_for_app", "open_app_settings",
+    "open_notification_shade", "open_quick_settings", "share_content")
+
+private val display = Param("display", Type.STRING, "phone, or virtual: a second screen the owner is not using. Left out means phone, " +
+    "unless the owner chose the virtual screen only",
     choices = listOf("phone", "virtual"))
 
 /** A cheap fingerprint of what is visible; 0 when nothing can be read. */
@@ -46,14 +53,23 @@ private fun signature(s: ScreenService): Int {
 internal fun DeviceTools.route(tool: Tool): Tool {
     val name = tool.name
     val virtualToo = name in ON_VIRTUAL
-    if (!virtualToo && name !in ACTS) return tool
+    if (!virtualToo && name !in ACTS && name !in PHONE_SCREEN_ONLY) return tool
     return Tool(
         name, tool.description, if (virtualToo) tool.params + display else tool.params,
         // The second screen can need a while to start the first time.
         if (virtualToo) maxOf(tool.timeoutSeconds, 75) else tool.timeoutSeconds,
         tool.available, tool.counts, tool.exclusive
     ) { a ->
-        if (virtualToo && a.string("display") == "virtual") onVirtual(name, a) else onPhone(tool, a)
+        val choice = app.config.screenChoice
+        val asked = a.string("display")
+        // Volume and media keys do not touch any screen.
+        val noScreen = name == "press_key" && a.string("key").let { it.startsWith("volume") || it.startsWith("media") }
+        if (choice == "virtual" && name in PHONE_SCREEN_ONLY) throw ToolException("owner_virtual_only",
+            "The owner lets you work only on the virtual display, and $name has no version there. " +
+                "Use open_app, get_screen, tap, swipe, scroll and type, or ask the owner to change the screen setting.")
+        if (choice == "phone" && asked == "virtual") throw ToolException("owner_phone_only",
+            "The owner lets you work only on the phone's own screen. Send the action without display, or ask the owner to change the setting.")
+        if (virtualToo && !noScreen && (asked == "virtual" || choice == "virtual")) onVirtual(name, a) else onPhone(tool, a)
     }
 }
 

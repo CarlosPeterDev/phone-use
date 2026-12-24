@@ -7,7 +7,12 @@ What's new:
 - Optional Wireless debugging: a virtual display the AI can work on while you use your phone, and fixed file and app queries.
 - Several taps and swipes in one step, each with its own wait, for easy and known controls.
 - Approvals can be set to Allow, Ask or Never for each kind of action.
-- One Help & Guides screen.
+- A floating window shows the virtual screen over your other apps while the AI uses it, even with Phone Use closed. Watch it, touch it, or close the window while the AI carries on.
+- You can use the virtual screen yourself: open apps on it, touch it and type.
+- Choose whether the AI picks the screen, works only on the virtual one, or only on yours.
+- A simpler layout with three tabs, grouped settings with search, and one Permissions page.
+- Dark, light or follow-the-phone theme, and the app's screens in Arabic.
+- Help & Guides is in Settings.
 - Update checks each time the app is opened; What's New shows the full release description with pictures.
 
 Fixed:

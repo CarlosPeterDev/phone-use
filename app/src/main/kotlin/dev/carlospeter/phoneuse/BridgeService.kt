@@ -84,7 +84,8 @@ class BridgeService : Service() {
             DeviceTools(this, system).all(), app.oauth, app.tracker,
             { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log,
             localToken = { local }, gate = app.gate,
-            front = { ScreenService.running.value?.root()?.packageName?.toString() }
+            // Positions on the virtual display have nothing to do with what is in front on the phone.
+            front = { if (app.config.screenChoice == "virtual") null else ScreenService.running.value?.root()?.packageName?.toString() }
         )
         val s = HttpServer(mcp::handle)
         val port = try {

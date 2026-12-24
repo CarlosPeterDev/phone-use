@@ -483,10 +483,77 @@ def virtual_display(mcp):
     if image:
         open("out/screenshots/virtual.jpg", "wb").write(base64.b64decode(image))
     has(mcp, "scroll the virtual display", "scroll", "Scrolled", direction="down", display="virtual")
+    floating_window(mcp)
     has(mcp, "the phone's own screen stayed where it was", "get_foreground_app", "launcher")
+    screen_choice(mcp)
     shot("virtual-viewer", "virtual")
     has(mcp, "close the virtual display", "virtual_display", "Closed", op="close")
     send("--es adb no --es ask yes")
+
+
+def window():
+    adb("logcat", "-c")
+    send("--es float yes")
+    value = logged("float", 15)
+    return None if value in ("", "none") else [int(n) for n in value.split(",")]
+
+
+def floating_window(mcp):
+    """The owner sees the virtual display over other apps, can close that window, and the AI carries on."""
+    time.sleep(2)
+    found = window()
+    check(bool(found) and found[2] > 100 and found[3] > 100, "the floating window is up while the AI uses the virtual display", str(found))
+    if not found:
+        return
+    shot("floating-window", wait=1)
+    err, text, _ = mcp.call("get_screen")
+    check(not err and "AI screen" not in text, "the window is not mistaken for the phone's screen", text[:80].replace("\n", " "))
+    # A swipe right through the window, meant for the phone behind it.
+    x, y = found[0] + found[2] // 2, found[1] + found[3] // 2
+    width, height = [int(n) for n in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]]
+    has(mcp, "a phone touch passes where the window is", "swipe", x1=x * 1000 // width, y1=y * 1000 // height, x2=x * 1000 // width, y2=200)
+    check(bool(window()), "the window returns after the touch")
+    mcp.call("press_key", key="home")
+    # The close button is at the right end of the window's title bar.
+    density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+    adb("shell", "input", "tap", str(found[0] + found[2] - int(24 * density)), str(found[1] + int(20 * density)))
+    time.sleep(2)
+    check(window() is None, "the owner can close the floating window")
+    has(mcp, "the AI carries on after the window is closed", "scroll", "Scrolled", direction="up", display="virtual")
+
+
+def screen_choice(mcp):
+    send("--es choice virtual")
+    time.sleep(1)
+    has(mcp, "virtual only: get_screen goes to the virtual display", "get_screen", "Virtual display")
+    has(mcp, "virtual only: a phone-screen action is refused", "double_tap", "owner_virtual_only", error=True, x=500, y=500)
+    send("--es choice phone")
+    time.sleep(1)
+    has(mcp, "phone only: the virtual display is refused", "get_screen", "owner_phone_only", error=True, display="virtual")
+    send("--es choice ai")
+
+
+def looks():
+    """Settings search, then the light theme and Arabic for a person to look at."""
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "settings")
+    time.sleep(3)
+    check(tap_text("Search settings", scrolls=1), "the settings search field is there")
+    adb("shell", "input", "text", "theme")
+    time.sleep(2)
+    seen = [t for t, _, _ in texts()]
+    check("Look and language" in seen and "Approvals" not in seen, "settings search narrows the list", str(seen[:12]))
+    shot("settings-search", wait=1)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    adb("shell", "am", "force-stop", PKG)
+    for name, extra in (("light", "--es theme light --es language en"), ("arabic", "--es theme dark --es language ar")):
+        adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+        time.sleep(4)
+        send(extra)
+        time.sleep(1)
+        for screen in ("home", "settings", "ai", "permissions", "connect", "help"):
+            shot(name + "-" + screen, screen, 3)
+    send("--es theme system --es language system")
 
 
 def update_screens():
@@ -691,7 +758,8 @@ def main():
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
     shot("activity", "activity")
     shot("connect", "connect", 5)
-    shot("settings", "settings")
+    for screen in ("settings", "ai", "permissions", "finish", "password", "look", "updates"):
+        shot(screen, screen)
     shot("help", "help")
     shot("adb", "adb")
     shot("rules", "rules")
@@ -723,6 +791,7 @@ def main():
     send("--es session stop")
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
+    looks()
     update_screens()
     # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.
     if API >= 35:

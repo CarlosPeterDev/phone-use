@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.carlospeter.phoneuse.tr
 
 internal val good = listOf(
     "An AI client you already use can read your screen and tap, type, swipe and open apps.",
@@ -18,8 +19,7 @@ internal val limits = listOf(
     "The free Cloudflare tunnel has no uptime guarantee, and some work or public networks block it.",
     "It needs Android's Accessibility service and a visible, ongoing session.",
     "It cannot run forever: Android or your phone's battery manager can stop it.",
-    "Screenshots must be allowed again for every session, unless full control is on.",
-    "Each AI app has its own rules: Claude allows one custom connector even on the free plan, ChatGPT may not offer custom servers on every free account, Gemini is limited to the US. ChatGPT and Gemini are added on their websites.",
+        "Each AI app has its own rules: Claude allows one custom connector even on the free plan, ChatGPT may not offer custom servers on every free account, Gemini is limited to the US. ChatGPT and Gemini are added on their websites.",
     "Without root it cannot reach other apps' private data or change protected system parts.",
     "Actions such as send, pay, delete or install ask you on the phone first, unless your rules say otherwise. The check reads button labels and can miss some, so watch important tasks.",
     "It is distributed outside Google Play, so Android may warn you while installing. Keep Play Protect on."
@@ -34,7 +34,7 @@ internal val newAddress = listOf(
 )
 
 internal val sameAddress = listOf(
-    "Internet lost, or switching between Wi-Fi and mobile data: the tunnel reconnects by itself. Nothing works until it does. If Test connection still fails with internet back, press Stop, Start and add a new connector.",
+    "Internet lost, or switching between Wi-Fi and mobile data: the tunnel reconnects by itself. Nothing works until it does. If Test still fails with internet back, press Stop, Start and add a new connector.",
     "Screen off or phone locked: the session goes on, unless the battery saver closes it.",
     "Pause, or Android switching screen control off: resume, or switch it on again."
 )
@@ -44,7 +44,7 @@ internal val newConnector = listOf(
     "On Connect, wait for the address and copy it.",
     "In your AI app, delete the old Phone Use connector.",
     "Add a new one with the new address and type your password.",
-    "Run Test connection, then ask your AI what is on the screen."
+    "Tap Test, then ask your AI what is on the screen."
 )
 
 internal val capabilities = listOf(
@@ -62,7 +62,7 @@ internal val capabilities = listOf(
 )
 
 @Composable
-internal fun Bullets(items: List<String>) = items.forEach { Note("•  $it") }
+internal fun Bullets(items: List<String>) = items.forEach { Note("•  ${tr(it)}") }
 
 /** Shown once, before anything else, and skippable. */
 @Composable
@@ -86,9 +86,9 @@ internal fun Intro(done: () -> Unit) {
                 Note("4.  Start a session and copy the address.")
                 Note("5.  Add it as a custom connector in your AI app, then type the password.")
             }
-            else -> Panel { Note("The Home screen walks through each step. You can read all of this again in the Help tab.") }
+            else -> Panel { Note("The Home screen walks through each step. You can read all of this again in Settings, Help and guides.") }
         }
         Primary(if (page == 3) "Start setup" else "Next") { if (page == 3) done() else page++ }
-        if (page < 3) TextButton(done, Modifier.fillMaxWidth()) { Text("Skip") }
+        if (page < 3) TextButton(done, Modifier.fillMaxWidth()) { Text(tr("Skip")) }
     }
 }

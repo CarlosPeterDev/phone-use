@@ -11,13 +11,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.carlospeter.phoneuse.R
+import dev.carlospeter.phoneuse.tr
 
 /** One step: what to do, and a picture of it when there is one. */
 private class Step(val text: String, val picture: Int? = null)
 
 private class Tutorial(val id: String, val title: String, val about: String, val steps: List<Step>)
 
-private val tutorials = listOf(
+private val tutorials get() = listOf(
     Tutorial("start", "First setup", "Password, screen control, first session", listOf(
         Step("On Home, set a connection password of 8 characters or more. The eye shows what you typed."),
         Step("Tap Open Accessibility settings and choose Phone Use. It may be under \"Downloaded apps\" or \"Installed apps\".", R.drawable.tut_accessibility),
@@ -26,7 +27,7 @@ private val tutorials = listOf(
         Step("Allow notifications, then tap Start session.", R.drawable.tut_home)
     )),
     Tutorial("claude", "Connect Claude", "Website or phone app, free plan too", listOf(
-        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Start a session, open Connect and wait until Test passes.", R.drawable.tut_connect),
         Step("Tap Open Claude. Your address is copied and the Connectors page opens."),
         Step("Tap \"Add custom connector\" (it may be under \"+\"). Name it Phone Use and paste the address ending in /mcp as the MCP server URL."),
         Step("Choose: Authentication \"Sign in now\", OAuth client \"Register automatically\". Do not choose \"Claude's published identity\" or \"No sign-in\". If you see one screen with \"Advanced settings\", leave those empty. Leave Transport as it is. Tap Add."),
@@ -37,7 +38,7 @@ private val tutorials = listOf(
     )),
     Tutorial("gemini", "Connect Gemini", "US accounts only for now", listOf(
         Step("Add it on the website, not in the Gemini app. Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
-        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Start a session, open Connect and wait until Test passes.", R.drawable.tut_connect),
         Step("Tap Open Gemini. Your address is copied and Connected Apps opens. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
         Step("Under Custom apps choose Add a custom app, paste the address ending in /mcp and tap Next. Choose nothing else: do not open \"Show more\" or type a client ID or secret. On a phone you may need \"Desktop site\"."),
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
@@ -46,7 +47,7 @@ private val tutorials = listOf(
     Tutorial("chatgpt", "Connect ChatGPT", "Set up on the website", listOf(
         Step("Add it on chatgpt.com in a browser, not in the ChatGPT app. It may work on a free account. OpenAI's own pages list paid plans, so some accounts may not have it, or may only read."),
         Step("If you do not see \"Add custom MCP server\" in the next steps, turn on Developer mode: Settings, Security and sign-in."),
-        Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
+        Step("Start a session, open Connect and wait until Test passes.", R.drawable.tut_connect),
         Step("Tap Open ChatGPT. Your address is copied and Plugins opens."),
         Step("Tap \"+\", then \"Add custom MCP server\". Give it the name Phone Use and paste the address ending in /mcp as the Server URL."),
         Step("Authentication: choose OAuth, not \"No authentication\". Leave client ID and secret empty; if asked how to register, choose Dynamic Client Registration (DCR). Accept the risk notice, then \"Create as a plugin\"."),
@@ -54,8 +55,8 @@ private val tutorials = listOf(
         Step("Install the plugin, then use it in a chat. ChatGPT asks you to confirm actions; you can remember the answer for that chat.")
     )),
     Tutorial("address", "When the connector stops working", "New connector or same one?",
-        listOf(Step("You need a new connector when:\n\n" + newAddress.joinToString("\n\n") { "•  $it" }),
-            Step("You keep the same connector when:\n\n" + sameAddress.joinToString("\n\n") { "•  $it" })) +
+        listOf(Step(tr("You need a new connector when:") + "\n\n" + newAddress.joinToString("\n\n") { "•  ${tr(it)}" }),
+            Step(tr("You keep the same connector when:") + "\n\n" + sameAddress.joinToString("\n\n") { "•  ${tr(it)}" })) +
         newConnector.map { Step(it) }
     ),
     Tutorial("approve", "Allow, Ask or Never", "You stay in charge", listOf(
@@ -65,8 +66,8 @@ private val tutorials = listOf(
         Step("The check reads button labels, so it can miss some, and commands in Linux are not asked about. Watch important tasks.")
     )),
     Tutorial("full", "Files, apps and Linux", "Full control, only if you want it", listOf(
-        Step("In Settings switch on Full control."),
-        Step("Under Permissions allow All files.", R.drawable.tut_files),
+        Step("In Settings, AI and screen, switch on Full control."),
+        Step("In Settings, Permissions, allow All files.", R.drawable.tut_files),
         Step("Ask things like \"Sort my Download folder by file type\" or \"Find the biggest files on my phone\"."),
         Step("The AI also has its own Alpine Linux that sees your files at /sdcard: \"Use Linux to zip my DCIM folder\"."),
         Step("Keep a backup of anything you cannot lose.")
@@ -86,7 +87,7 @@ private val tutorials = listOf(
         Step("\"Screen control is off\": Android switched Accessibility off. Turn it on again."),
         Step("Session stops by itself: set Phone Use to unrestricted battery use."),
         Step("To see what happened, open Activity and Diagnostics.", R.drawable.tut_activity),
-        Step("Updates: Settings, What's new. Releases are on github.com/CarlosPeterDev/phone-use.")
+        Step("Updates: Settings, Updates. Releases are on github.com/CarlosPeterDev/phone-use.")
     ))
 )
 
@@ -98,14 +99,14 @@ internal fun TutorialScreen(id: String, go: (String) -> Unit) {
     val t = tutorials.firstOrNull { it.id == id } ?: tutorials.first()
     Page(t.title.substringAfter(". ")) {
         t.steps.forEachIndexed { i, step ->
-            Panel("Step ${i + 1}") {
-                Text(step.text)
+            Panel(tr("Step %d", i + 1)) {
+                Text(tr(step.text))
                 step.picture?.let {
                     Image(painterResource(it), null, Modifier.fillMaxWidth().heightIn(max = 440.dp), contentScale = ContentScale.Fit)
                 }
             }
         }
-        assistants.firstOrNull { it.id == t.id }?.let { ai -> Primary("Open ${ai.name}") { context.browse(ai.page) } }
+        assistants.firstOrNull { it.id == t.id }?.let { ai -> Primary(tr("Open %s", ai.name)) { context.browse(ai.page) } }
         Note("Pictures are from an Android 14 test device. Your phone may look a little different.")
         Secondary("All guides") { go("help") }
     }

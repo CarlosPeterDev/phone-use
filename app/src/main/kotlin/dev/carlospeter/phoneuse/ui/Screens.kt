@@ -5,12 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -58,6 +55,7 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
     val session by BridgeService.state.collectAsStateWithLifecycle()
     var changes by remember { mutableIntStateOf(0) }
     var shown by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     val token = remember(changes) { App.instance.config.token }
     val linked = remember(resumes, changes) { App.instance.oauth.linkedClients() }
@@ -69,36 +67,42 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
             else {
                 Text("$url/mcp", style = MaterialTheme.typography.titleMedium)
                 Note("This address is temporary. If the session stops, the app is killed or the phone restarts, you get a new one and must add the connector again.", Warn)
-                Secondary("When does it change?") { go("guide:address") }
-                Primary("Copy address") { context.copy("Phone Use", "$url/mcp") }
-                Secondary("Share") {
-                    context.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$url/mcp"), "Share"))
-                }
-                Secondary("Test connection") {
-                    result = "Testing…"
-                    scope.launch { result = withContext(Dispatchers.IO) { test(url) } }
-                }
+                Buttons(
+                    "Copy" to { context.copy("Phone Use", "$url/mcp") },
+                    "Share" to {
+                        context.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$url/mcp"), "Share"))
+                    },
+                    "Test" to {
+                        result = tr("Testing…")
+                        scope.launch { result = withContext(Dispatchers.IO) { test(url) } }
+                    }
+                )
                 if (result.isNotEmpty()) Note(result, if (result.startsWith("Passed")) Good else Warn)
             }
+            Link("When does it change?", "New connector or the same one") { go("guide:address") }
         }
         Panel("Add it to your AI app") {
-            Note("Each button copies your address and opens that app's connector page in the browser. The rules differ, so read the steps the first time.")
+            Note("Open copies your address and opens that app's connector page in the browser. The rules differ, so read the steps the first time.")
             assistants.forEach { ai ->
                 Text(ai.name, style = MaterialTheme.typography.titleMedium)
                 Note(ai.who)
-                Primary("Open ${ai.name}", url != null) {
-                    context.copy("Phone Use", "$url/mcp")
-                    context.browse(ai.page)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({
+                        context.copy("Phone Use", "$url/mcp")
+                        context.browse(ai.page)
+                    }, Modifier.weight(1f), enabled = url != null) { Text(tr("Open %s", ai.name)) }
+                    OutlinedButton({ go("guide:${ai.id}") }, Modifier.weight(1f)) { Text(tr("Steps")) }
                 }
-                Secondary("${ai.name} steps") { go("guide:${ai.id}") }
             }
-            if (linked.isNotEmpty()) Note("Linked: ${linked.joinToString()}", Good)
+            if (linked.isNotEmpty()) Note(tr("Linked: %s", linked.joinToString()), Good)
         }
-        Panel("Clients that take a bearer token") {
+        Expandable("Other clients (bearer token)", advanced, { advanced = !advanced }) {
             Note("For tools that let you set a header: Authorization: Bearer <token>. Treat the token like a password.")
             Text(if (shown) token else "••••••••••••••••••••••••")
-            Secondary(if (shown) "Hide" else "Show") { shown = !shown }
-            Secondary("Copy token") { context.copy("Phone Use token", token) }
+            Buttons(
+                (if (shown) "Hide" else "Show") to { shown = !shown },
+                "Copy token" to { context.copy("Phone Use token", token) }
+            )
             Secondary("New token and unlink all clients") {
                 App.instance.config.rotateToken()
                 App.instance.oauth.revokeAll()
@@ -127,10 +131,10 @@ internal fun Activity() {
                     "blocked" -> "Blocked" to Warn
                     else -> "Stopped" to Warn
                 }
-                Text(label, color = color, style = MaterialTheme.typography.titleMedium)
-                Note("${time.format(Date(t.started))} · ${t.calls.size} actions")
-                if (t.summary.isNotEmpty()) Note("The AI's note: ${t.summary}")
-                TextButton({ open = !open }) { Text(if (open) "Hide actions" else "Show actions") }
+                Text(tr(label), color = color, style = MaterialTheme.typography.titleMedium)
+                Note(tr("%s · %d actions", time.format(Date(t.started)), t.calls.size))
+                if (t.summary.isNotEmpty()) Note(tr("The AI's note: %s", t.summary))
+                TextButton({ open = !open }) { Text(tr(if (open) "Hide actions" else "Show actions")) }
                 if (open) t.calls.forEach { Note("${it.tool} · ${it.outcome} · ${it.durationMs} ms") }
             }
         }
@@ -139,107 +143,5 @@ internal fun Activity() {
             Note("Tunnel engine: bundled cloudflared. Tokens and screen contents are never logged.")
             App.instance.config.logLines().takeLast(80).asReversed().forEach { Note(it) }
         }
-    }
-}
-
-@Composable
-private fun Toggle(title: String, detail: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title)
-            Note(detail)
-        }
-        Switch(on, set)
-    }
-}
-
-/** A permission with its current state; the button goes away once it is granted. */
-@Composable
-private fun Permission(title: String, detail: String, granted: Boolean, request: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title)
-            Note(detail)
-        }
-        if (granted) Text("Allowed", color = Good) else OutlinedButton(request) { Text("Allow") }
-    }
-}
-
-@Composable
-internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
-    val context = LocalContext.current
-    val config = App.instance.config
-    var sound by remember { mutableStateOf(config.sound) }
-    var speech by remember { mutableStateOf(config.speech) }
-    var shots by remember { mutableStateOf(config.screenshots) }
-    var voice by remember { mutableStateOf("") }
-    var idle by remember { mutableIntStateOf(config.idleSeconds) }
-    var updates by remember { mutableStateOf(config.checkUpdates) }
-    var full by remember { mutableStateOf(config.fullControl) }
-    var ask by remember { mutableStateOf(config.askFirst) }
-    val storage = remember(resumes) { Storage.allowed(context) }
-    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    var saved by remember { mutableStateOf(false) }
-    Page("Settings") {
-        Panel("When a task finishes") {
-            Toggle("Sound", "A notification sound. Do Not Disturb silences it.", sound) { sound = it; config.sound = it }
-            Toggle("Spoken", "Says \"Task finished\" or \"Task failed\" at media volume. Never reads the AI's words.", speech) { speech = it; config.speech = it }
-            if (speech) Secondary("Hear it now") { voice = App.instance.testSpeech() }
-            if (voice.isNotEmpty()) Note(voice)
-            Note("For AI clients that do not report the end: wait ${idle}s after the last action.")
-            Slider(idle.toFloat(), { idle = it.toInt() }, onValueChangeFinished = { config.idleSeconds = idle }, valueRange = 5f..120f)
-        }
-        Panel("Screenshots") {
-            Toggle("Allow screenshots", "Lets the AI see the screen as a picture. Stays on until you switch it off.", shots) {
-                shots = it; config.screenshots = it
-            }
-        }
-        Panel("Full control") {
-            Toggle("Full control", "Your files, installing apps, a Linux system that runs commands, and screenshots.", full) {
-                full = it; config.fullControl = it
-            }
-            if (full) {
-                Note("Commands in Linux can change or delete files in your storage without asking. Text the AI reads could try to trick it, so watch what it does.", Warn)
-            }
-        }
-        Panel("Approvals") {
-            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your answer. It does not cover what a Linux command does.", ask) {
-                ask = it; config.askFirst = it
-            }
-            if (!ask) Note("Kinds of action you set to Never or Ask still follow your rule.", Warn)
-            Secondary("Allow, Ask or Never for each action") { go("rules") }
-        }
-        Panel("Wireless debugging and virtual display") {
-            Note("Optional. Lets the AI work on a second screen.")
-            Secondary("Set up") { go("adb") }
-        }
-        Panel("Permissions") {
-            val pkg = Uri.parse("package:${context.packageName}")
-            Permission("All files", "For file actions and Linux", storage) {
-                if (android.os.Build.VERSION.SDK_INT >= 30) context.open(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
-                else askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-            Permission("Installing apps", "For install_app", remember(resumes) { context.packageManager.canRequestPackageInstalls() }) {
-                context.open(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
-            }
-            Permission("Notification access", "Lets the AI read and answer notifications", remember(resumes) { PhoneNotifications.allowed(context) }) {
-                context.open(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-            Permission("Change brightness", "Android calls it \"Modify system settings\"", remember(resumes) { android.provider.Settings.System.canWrite(context) }) {
-                context.open(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg))
-            }
-        }
-        Panel("Connection password") {
-            PasswordFields { saved = true; App.instance.oauth.revokeAll() }
-            if (saved) Note("Saved. Linked clients must connect again.", Good)
-        }
-        Panel("Updates") {
-            Toggle("Check automatically", "When you open the app, and twice a day, from the official GitHub releases.", updates) {
-                updates = it; config.checkUpdates = it; Updater.schedule(context, it)
-            }
-            Secondary("What's new") { go("updates") }
-        }
-        Secondary("Lock recovery") { go("lock") }
-        Note("Phone Use ${BuildConfig.VERSION_NAME} · open source (MIT)")
     }
 }

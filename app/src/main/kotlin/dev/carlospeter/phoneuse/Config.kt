@@ -42,6 +42,14 @@ class Config(context: Context) {
     /** Stays on across sessions until the owner switches it off. */
     var screenshots by flag("screenshots")
     var checkUpdates by flag("checkUpdates", true)
+    /** Which screen the AI works on: "ai" (it chooses), "virtual" or "phone". */
+    var screenChoice by string("screenChoice", "ai")
+    /** A small window showing the virtual display on top of other apps while it is in use. */
+    var floatingWindow by flag("floatingWindow", true)
+    /** "system", "dark" or "light". */
+    var theme by string("theme", "system")
+    /** "system", "en" or "ar". */
+    var language by string("language", "system")
     var wantRunning by flag("wantRunning")
     var accessibilityWasOn by flag("accessibilityWasOn")
     var idleSeconds by number("idleSeconds", 60)

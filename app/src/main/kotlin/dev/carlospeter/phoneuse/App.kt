@@ -31,6 +31,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         config = Config(this)
+        Ui.load(this)
         channels()
         announcer = Announcer(this)
         val restored = TaskTracker.decode(config.taskHistory)
@@ -56,6 +57,12 @@ class App : Application() {
                 if (config.checkUpdates) UpdateCheck.run(this@App)
             }
         })
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The phone's language may have changed while Phone Use follows it.
+        Ui.load(this)
     }
 
     /** Speaks the finished message now, and says why nothing would be heard. */

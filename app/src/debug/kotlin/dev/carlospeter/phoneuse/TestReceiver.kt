@@ -48,6 +48,10 @@ class TestReceiver : BroadcastReceiver() {
             UpdateCheck.show(Update(Version(99, 0, 0), "v99.0.0", body, "", 12_000_000, "", "2027-01-02T03:04:05Z"))
         }
         if (intent.hasExtra("screenshots")) config.screenshots = true
+        intent.getStringExtra("choice")?.let { config.screenChoice = it }
+        intent.getStringExtra("theme")?.let { config.theme = it; Ui.load(context) }
+        intent.getStringExtra("language")?.let { config.language = it; Ui.load(context) }
+        if (intent.hasExtra("float")) Log.i("PhoneUseTest", "float=" + (ScreenService.running.value?.floatingBounds()?.joinToString(",") ?: "none"))
         val s = BridgeService.state.value
         Log.i("PhoneUseTest", "status=running:${s.running} port:${s.port} url:${s.url} token:${config.token} a11y:${ScreenService.running.value != null} reached:${s.reachableAt > 0}")
         Log.i("PhoneUseTest", "locktest=${LockRecovery.state.value.step}")

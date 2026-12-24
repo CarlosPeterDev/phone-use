@@ -6,14 +6,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-private val good = listOf(
+internal val good = listOf(
     "An AI client you already use can read your screen and tap, type, swipe and open apps.",
     "With full control it can also manage your files and use a Linux system.",
     "Free: no domain, account or computer needed. No Termux.",
     "You see when a session runs, can stop it at once, and get a sound when a task finishes."
 )
 
-private val limits = listOf(
+internal val limits = listOf(
     "The address is not permanent. It changes when the session stops, the app is killed or the phone restarts. You then delete the old connector in your AI app and add a new one. This is expected, not a bug.",
     "The free Cloudflare tunnel has no uptime guarantee, and some work or public networks block it.",
     "It needs Android's Accessibility service and a visible, ongoing session.",
@@ -21,7 +21,7 @@ private val limits = listOf(
     "Screenshots must be allowed again for every session, unless full control is on.",
     "Each AI app has its own rules: Claude allows one custom connector even on the free plan, ChatGPT may not offer custom servers on every free account, Gemini is limited to the US. ChatGPT and Gemini are added on their websites.",
     "Without root it cannot reach other apps' private data or change protected system parts.",
-    "Actions such as send, pay, delete or install ask you on the phone first, unless you chose Always allow. The check reads button labels and can miss some, so watch important tasks.",
+    "Actions such as send, pay, delete or install ask you on the phone first, unless your rules say otherwise. The check reads button labels and can miss some, so watch important tasks.",
     "It is distributed outside Google Play, so Android may warn you while installing. Keep Play Protect on."
 )
 
@@ -47,11 +47,14 @@ internal val newConnector = listOf(
     "Run Test connection, then ask your AI what is on the screen."
 )
 
-private val tools = listOf(
+internal val capabilities = listOf(
     "Lock" to "lock the screen, ask you to unlock, then resume",
     "Notifications, sound, brightness" to "only after you grant each one",
     "Screen" to "read it, screenshot, tap, swipe, type, system keys",
     "Apps" to "list, open, open links and settings pages",
+    "Task memory" to "keeps the goal and the steps done, and reports what was only partly done",
+    "Second screen" to "work on a virtual display while you use the phone (paired Wireless debugging)",
+    "Wireless debugging" to "fixed file and app queries Android hides from apps",
     "Files (full control)" to "list, search, read, write, move, copy, delete, open",
     "Install (full control)" to "install or uninstall an app through Android's own screens",
     "Linux (full control)" to "run commands, add programs, run scripts that drive the phone",
@@ -59,7 +62,7 @@ private val tools = listOf(
 )
 
 @Composable
-private fun Bullets(items: List<String>) = items.forEach { Note("•  $it") }
+internal fun Bullets(items: List<String>) = items.forEach { Note("•  $it") }
 
 /** Shown once, before anything else, and skippable. */
 @Composable
@@ -83,25 +86,9 @@ internal fun Intro(done: () -> Unit) {
                 Note("4.  Start a session and copy the address.")
                 Note("5.  Add it as a custom connector in your AI app, then type the password.")
             }
-            else -> Panel { Note("The Home screen walks through each step. You can read all of this again under Settings, Help.") }
+            else -> Panel { Note("The Home screen walks through each step. You can read all of this again in the Help tab.") }
         }
         Primary(if (page == 3) "Start setup" else "Next") { if (page == 3) done() else page++ }
         if (page < 3) TextButton(done, Modifier.fillMaxWidth()) { Text("Skip") }
-    }
-}
-
-@Composable
-internal fun Help(toConnect: () -> Unit) = Page("Help") {
-    Panel("You need a new connector when") { Bullets(newAddress) }
-    Panel("You keep the same connector when") { Bullets(sameAddress) }
-    Panel("Add the new connector") {
-        newConnector.forEachIndexed { i, step -> Note("${i + 1}.  $step") }
-        Primary("Open Connect") { toConnect() }
-    }
-    Panel("Real limitations") { Bullets(limits) }
-    Panel("What works well") { Bullets(good) }
-    Panel("What the one \"phone\" tool can do") { tools.forEach { Note("${it.first} — ${it.second}") } }
-    Panel("Installing safely") {
-        Note("Download only from github.com/CarlosPeterDev/phone-use releases and compare the SHA-256 in SHA256SUMS.txt. Never turn off Play Protect. If it flags the app, report it in the repository's issues.")
     }
 }

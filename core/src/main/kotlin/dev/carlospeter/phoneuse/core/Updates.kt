@@ -31,7 +31,13 @@ data class Version(val major: Int, val minor: Int, val patch: Int, val pre: List
     }
 }
 
-data class Update(val version: Version, val tag: String, val notes: String, val apkUrl: String, val size: Long, val page: String)
+/** [notes] is the release's description exactly as GitHub returned it. [skipped] holds the same for releases in between. */
+data class Update(
+    val version: Version, val tag: String, val notes: String, val apkUrl: String, val size: Long, val page: String,
+    val published: String = "", val skipped: List<ReleaseNotes> = emptyList()
+)
+
+data class ReleaseNotes(val tag: String, val notes: String)
 
 object Updates {
     fun latestUrl(repo: String) = "https://api.github.com/repos/$repo/releases/latest"
@@ -39,21 +45,20 @@ object Updates {
     /** Recent releases, so a development build marked "latest" cannot hide an official one. */
     fun listUrl(repo: String) = "https://api.github.com/repos/$repo/releases?per_page=30"
 
-    /** The newest official update among a list of releases, with the notes of every version it brings, or null. */
+    /** The newest official update among a list of releases, or null. */
     fun parseList(json: String, repo: String, current: String): Update? {
         val newer = runCatching { Json.parse(json).asList() }.getOrDefault(emptyList())
             .mapNotNull { runCatching { parse(Json.write(it.asMap()), repo, current) }.getOrNull() }
             .sortedByDescending { it.version }
         val newest = newer.firstOrNull() ?: return null
-        val notes = newer.map { it.tag to readable(it.notes) }.filter { it.second.isNotEmpty() }
-        return newest.copy(notes = notes.joinToString("\n\n") { (tag, text) -> if (newer.size > 1) "$tag\n$text" else text })
+        return newest.copy(skipped = newer.drop(1).map { ReleaseNotes(it.tag, it.notes) })
     }
 
-    /** Release notes as plain text: GitHub's comparison link and Markdown marks mean nothing in the app. */
-    private fun readable(body: String) = body.lines()
-        .filterNot { it.startsWith("**Full Changelog**") }
-        .joinToString("\n") { it.trimEnd().replace("`", "").replace("**", "").replace(Regex("^- "), "•  ") }
-        .trim()
+    /** Whether to interrupt the owner about [update], given the release they last answered "Later" to. */
+    fun shouldPrompt(update: Update, dismissed: String?): Boolean {
+        val old = dismissed?.let(Version::parse) ?: return true
+        return update.version > old
+    }
 
     /**
      * The update in GitHub's "latest release" reply, or null when there is none for [current]. Only a
@@ -71,7 +76,7 @@ object Updates {
         val apk = release["assets"].asList().map { it.asMap() }.firstOrNull {
             it.str("name").endsWith(".apk") && it.str("browser_download_url").startsWith(prefix)
         } ?: return null
-        return Update(version, tag, release.str("body"), apk.str("browser_download_url"), apk.long("size"), release.str("html_url"))
+        return Update(version, tag, release.str("body"), apk.str("browser_download_url"), apk.long("size"), release.str("html_url"), release.str("published_at"))
     }
 
     private fun normalise(digest: String) = digest.replace(":", "").trim().lowercase()

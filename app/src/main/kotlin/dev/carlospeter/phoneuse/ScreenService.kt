@@ -120,11 +120,11 @@ class ScreenService : AccessibilityService() {
         Rect(at[0], at[1], at[0] + v.width, at[1] + v.height).contains(x, y)
     }
 
-    enum class Answer { DENY, ONCE, ALWAYS }
+    enum class Answer { DENY, ONCE, ALWAYS, NEVER }
 
     /**
      * Asks the owner on the phone. No answer within 15 seconds means no. [always] names the kind of action
-     * that "Always allow" would cover. Call from a worker thread.
+     * that "Always allow" or "Never allow" would cover. Call from a worker thread.
      */
     fun confirm(question: String, always: String): Answer {
         val done = CountDownLatch(1)
@@ -140,8 +140,9 @@ class ScreenService : AccessibilityService() {
                 addView(button("Allow once", Color.rgb(90, 105, 230)) { answer = Answer.ONCE; done.countDown() })
                 addView(button("Always allow", Color.rgb(35, 120, 100)) { answer = Answer.ALWAYS; done.countDown() }, next())
                 addView(button("Deny", Color.rgb(70, 74, 100)) { done.countDown() }, next())
+                addView(button("Never allow", Color.rgb(120, 55, 70)) { answer = Answer.NEVER; done.countDown() }, next())
                 addView(TextView(context).apply {
-                    text = "Always allow covers: $always. You can change it in Settings."
+                    text = "Always and Never cover: $always. You can change it in Settings."
                     setTextColor(Color.LTGRAY); textSize = 12f; setPadding(0, dp(12), 0, 0)
                 })
             }

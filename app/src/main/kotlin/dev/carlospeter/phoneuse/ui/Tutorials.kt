@@ -18,14 +18,14 @@ private class Step(val text: String, val picture: Int? = null)
 private class Tutorial(val id: String, val title: String, val about: String, val steps: List<Step>)
 
 private val tutorials = listOf(
-    Tutorial("start", "1. First setup", "Password, screen control, first session", listOf(
+    Tutorial("start", "First setup", "Password, screen control, first session", listOf(
         Step("On Home, set a connection password of 8 characters or more. The eye shows what you typed."),
         Step("Tap Open Accessibility settings and choose Phone Use. It may be under \"Downloaded apps\" or \"Installed apps\".", R.drawable.tut_accessibility),
         Step("Switch it on.", R.drawable.tut_switch),
         Step("Read Android's warning and allow it. If the switch is greyed out: App info, ⋮, Allow restricted settings, then try again.", R.drawable.tut_confirm),
         Step("Allow notifications, then tap Start session.", R.drawable.tut_home)
     )),
-    Tutorial("claude", "2. Connect Claude", "Website or phone app, free plan too", listOf(
+    Tutorial("claude", "Connect Claude", "Website or phone app, free plan too", listOf(
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Claude. Your address is copied and the Connectors page opens."),
         Step("Tap \"Add custom connector\" (it may be under \"+\"). Name it Phone Use and paste the address ending in /mcp as the MCP server URL."),
@@ -35,7 +35,7 @@ private val tutorials = listOf(
         Step("You can add it on claude.ai or inside the Claude phone app (adding from the phone is in beta). ChatGPT and Gemini must be added on their websites."),
         Step("On Team or Enterprise, an Owner adds the connector first.")
     )),
-    Tutorial("gemini", "3. Connect Gemini", "US accounts only for now", listOf(
+    Tutorial("gemini", "Connect Gemini", "US accounts only for now", listOf(
         Step("Add it on the website, not in the Gemini app. Google's rules: age 18+, in the US, a personal Google account, History on, English. Work and school accounts cannot add custom apps."),
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
         Step("Tap Open Gemini. Your address is copied and Connected Apps opens. If you do not see it: Settings, Personal Intelligence, Connected Apps."),
@@ -43,7 +43,7 @@ private val tutorials = listOf(
         Step("On the Phone Use page, type your connection password and tap Allow.", R.drawable.tut_password),
         Step("In a new chat ask: \"Use Phone Use to tell me what is on my screen.\"")
     )),
-    Tutorial("chatgpt", "4. Connect ChatGPT", "Set up on the website", listOf(
+    Tutorial("chatgpt", "Connect ChatGPT", "Set up on the website", listOf(
         Step("Add it on chatgpt.com in a browser, not in the ChatGPT app. It may work on a free account. OpenAI's own pages list paid plans, so some accounts may not have it, or may only read."),
         Step("If you do not see \"Add custom MCP server\" in the next steps, turn on Developer mode: Settings, Security and sign-in."),
         Step("Start a session, open Connect and wait until Test connection passes.", R.drawable.tut_connect),
@@ -53,53 +53,44 @@ private val tutorials = listOf(
         Step("Type your connection password on the Phone Use page and tap Allow.", R.drawable.tut_password),
         Step("Install the plugin, then use it in a chat. ChatGPT asks you to confirm actions; you can remember the answer for that chat.")
     )),
-    Tutorial("address", "5. When the connector stops working", "New connector or same one?",
+    Tutorial("address", "When the connector stops working", "New connector or same one?",
         listOf(Step("You need a new connector when:\n\n" + newAddress.joinToString("\n\n") { "•  $it" }),
             Step("You keep the same connector when:\n\n" + sameAddress.joinToString("\n\n") { "•  $it" })) +
         newConnector.map { Step(it) }
     ),
-    Tutorial("approve", "6. Allow, Always allow, Deny", "You stay in charge", listOf(
+    Tutorial("approve", "Allow, Ask or Never", "You stay in charge", listOf(
         Step("Before sending, paying, deleting, installing and the like, a card appears. No answer in 15 seconds means no.", R.drawable.tut_approval),
-        Step("Allow once: only this time. Always allow: do not ask again for that kind of action. Deny: stop."),
-        Step("Change your mind in Settings, Approvals: tap Ask again next to any item.", R.drawable.tut_settings),
+        Step("Allow once: only this time. Always allow: do not ask again for that kind of action. Deny: stop this one. Never allow: refuse that kind of action from now on."),
+        Step("Change your mind in Settings, Approvals: pick Allow, Ask or Never next to any item.", R.drawable.tut_settings),
         Step("The check reads button labels, so it can miss some, and commands in Linux are not asked about. Watch important tasks.")
     )),
-    Tutorial("full", "7. Files, apps and Linux", "Full control, only if you want it", listOf(
+    Tutorial("full", "Files, apps and Linux", "Full control, only if you want it", listOf(
         Step("In Settings switch on Full control."),
         Step("Under Permissions allow All files.", R.drawable.tut_files),
         Step("Ask things like \"Sort my Download folder by file type\" or \"Find the biggest files on my phone\"."),
         Step("The AI also has its own Alpine Linux that sees your files at /sdcard: \"Use Linux to zip my DCIM folder\"."),
         Step("Keep a backup of anything you cannot lose.")
     )),
-    Tutorial("notify", "8. Notifications, sound and brightness", "Extra permissions", listOf(
+    Tutorial("notify", "Notifications, sound and brightness", "Extra permissions", listOf(
         Step("In Settings, Permissions, allow Notification access so the AI can read and answer notifications.", R.drawable.tut_notifications),
         Step("Allow Change brightness if you want the AI to set it. Volume needs nothing."),
         Step("Ask: \"Read my new notifications and tell me what matters.\" One-time codes are hidden.")
     )),
-    Tutorial("lock", "9. Locked phone", "Unlock yourself, then it continues", listOf(
+    Tutorial("lock", "Locked phone", "Unlock yourself, then it continues", listOf(
         Step("If the AI needs the screen while the phone is locked, you get an \"Unlock your phone\" notification."),
         Step("Unlock as usual. Phone Use never sees or types your PIN. Then the held action runs."),
         Step("Try it in Settings, Lock recovery.", R.drawable.tut_lock)
     )),
-    Tutorial("help", "10. When something fails", "Quick fixes", listOf(
+    Tutorial("help", "When something fails", "Quick fixes", listOf(
         Step("Connector stopped working: after a new session the address changes. Delete the old connector and add the new one."),
         Step("\"Screen control is off\": Android switched Accessibility off. Turn it on again."),
         Step("Session stops by itself: set Phone Use to unrestricted battery use."),
         Step("To see what happened, open Activity and Diagnostics.", R.drawable.tut_activity),
-        Step("Updates: Settings, Update center. Releases are on github.com/CarlosPeterDev/phone-use.")
+        Step("Updates: Settings, What's new. Releases are on github.com/CarlosPeterDev/phone-use.")
     ))
 )
 
-@Composable
-internal fun Tutorials(go: (String) -> Unit) = Page("Tutorials") {
-    tutorials.forEach { t ->
-        Panel(t.title) {
-            Note(t.about)
-            Secondary("Open") { go("guide:${t.id}") }
-        }
-    }
-    Note("Pictures are from an Android 14 test device. Your phone may look a little different.")
-}
+internal fun tutorialTitle(id: String) = tutorials.firstOrNull { it.id == id }?.title?.substringAfter(". ") ?: id
 
 @Composable
 internal fun TutorialScreen(id: String, go: (String) -> Unit) {
@@ -115,6 +106,7 @@ internal fun TutorialScreen(id: String, go: (String) -> Unit) {
             }
         }
         assistants.firstOrNull { it.id == t.id }?.let { ai -> Primary("Open ${ai.name}") { context.browse(ai.page) } }
-        Secondary("All tutorials") { go("tutorials") }
+        Note("Pictures are from an Android 14 test device. Your phone may look a little different.")
+        Secondary("All guides") { go("help") }
     }
 }

@@ -15,10 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import dev.carlospeter.phoneuse.*
-import dev.carlospeter.phoneuse.core.Update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +122,7 @@ internal fun Activity() {
                     null -> "Running" to Muted
                     "completed" -> "Completed" to Good
                     "finished" -> "Finished (no report from the AI)" to Good
+                    "partial" -> "Partly done" to Warn
                     "failed" -> "Failed" to MaterialTheme.colorScheme.error
                     "blocked" -> "Blocked" to Warn
                     else -> "Stopped" to Warn
@@ -173,6 +171,8 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
     val config = App.instance.config
     var sound by remember { mutableStateOf(config.sound) }
     var speech by remember { mutableStateOf(config.speech) }
+    var shots by remember { mutableStateOf(config.screenshots) }
+    var voice by remember { mutableStateOf("") }
     var idle by remember { mutableIntStateOf(config.idleSeconds) }
     var updates by remember { mutableStateOf(config.checkUpdates) }
     var full by remember { mutableStateOf(config.fullControl) }
@@ -180,16 +180,22 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
     val storage = remember(resumes) { Storage.allowed(context) }
     val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var saved by remember { mutableStateOf(false) }
-    var rules by remember { mutableIntStateOf(0) }
     Page("Settings") {
         Panel("When a task finishes") {
             Toggle("Sound", "A notification sound. Do Not Disturb silences it.", sound) { sound = it; config.sound = it }
             Toggle("Spoken", "Says \"Task finished\" or \"Task failed\" at media volume. Never reads the AI's words.", speech) { speech = it; config.speech = it }
+            if (speech) Secondary("Hear it now") { voice = App.instance.testSpeech() }
+            if (voice.isNotEmpty()) Note(voice)
             Note("For AI clients that do not report the end: wait ${idle}s after the last action.")
             Slider(idle.toFloat(), { idle = it.toInt() }, onValueChangeFinished = { config.idleSeconds = idle }, valueRange = 5f..120f)
         }
+        Panel("Screenshots") {
+            Toggle("Allow screenshots", "Lets the AI see the screen as a picture. Stays on until you switch it off.", shots) {
+                shots = it; config.screenshots = it
+            }
+        }
         Panel("Full control") {
-            Toggle("Full control", "Your files, installing apps, a Linux system that runs commands, and screenshots without asking each session.", full) {
+            Toggle("Full control", "Your files, installing apps, a Linux system that runs commands, and screenshots.", full) {
                 full = it; config.fullControl = it
             }
             if (full) {
@@ -197,22 +203,15 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             }
         }
         Panel("Approvals") {
-            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your answer. It does not cover Linux commands.", ask) {
+            Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your answer. It does not cover what a Linux command does.", ask) {
                 ask = it; config.askFirst = it
             }
-            val allowed = remember(resumes, rules) { config.alwaysAllowed }
-            if (allowed.isEmpty()) Note("Nothing is always allowed. When you pick \"Always allow\" on an approval, it appears here.")
-            else {
-                Text("Always allowed")
-                allowed.toList().sortedBy { it.second }.forEach { (id, title) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Note(title.replaceFirstChar { it.uppercase() }, Good)
-                        Spacer(Modifier.weight(1f))
-                        TextButton({ config.askAgain(id); rules++ }) { Text("Ask again") }
-                    }
-                }
-                Secondary("Ask again for everything") { config.askAgain(null); rules++ }
-            }
+            if (!ask) Note("Kinds of action you set to Never or Ask still follow your rule.", Warn)
+            Secondary("Allow, Ask or Never for each action") { go("rules") }
+        }
+        Panel("Wireless debugging and virtual display") {
+            Note("Optional. Lets the AI work on a second screen.")
+            Secondary("Set up") { go("adb") }
         }
         Panel("Permissions") {
             val pkg = Uri.parse("package:${context.packageName}")
@@ -235,56 +234,12 @@ internal fun SettingsScreen(resumes: Int, go: (String) -> Unit) {
             if (saved) Note("Saved. Linked clients must connect again.", Good)
         }
         Panel("Updates") {
-            Toggle("Check automatically", "Twice a day, from the official GitHub releases.", updates) {
+            Toggle("Check automatically", "When you open the app, and twice a day, from the official GitHub releases.", updates) {
                 updates = it; config.checkUpdates = it; Updater.schedule(context, it)
             }
-            Secondary("Update center") { go("updates") }
+            Secondary("What's new") { go("updates") }
         }
-        Secondary("Tutorials") { go("tutorials") }
         Secondary("Lock recovery") { go("lock") }
-        Secondary("Help and limitations") { go("help") }
         Note("Phone Use ${BuildConfig.VERSION_NAME} · open source (MIT)")
-    }
-}
-
-@Composable
-internal fun Updates(resumes: Int) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("") }
-    var update by remember { mutableStateOf<Update?>(null) }
-    var changes by remember { mutableIntStateOf(0) }
-    val work by remember { WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("download") }.collectAsStateWithLifecycle(emptyList())
-    val info = work.firstOrNull()
-    val pending = remember(resumes, changes, info?.state) { Updater.pending(context) }
-    Page("Update center") {
-        Note("Installed: ${BuildConfig.VERSION_NAME}")
-        if (pending != null) Panel("Ready to install") {
-            Note("Downloaded and verified. Android will ask you to confirm. It stays here until you install or delete it.")
-            Primary("Install update") { Updater.install(context) }
-            Secondary("Delete download") { Updater.delete(context); changes++ }
-        }
-        if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED) Panel("Downloading") {
-            val percent = info.progress.getInt("percent", 0)
-            LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
-            Note(if (info.state == WorkInfo.State.ENQUEUED) "Waiting for a network" else "$percent%")
-        }
-        if (info?.state == WorkInfo.State.FAILED) Note("Download failed: ${info.outputData.getString("error") ?: "unknown error"}", Warn)
-        Primary("Check for updates") {
-            status = "Checking…"
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { Updater.check(context) } }
-                    .onSuccess { update = it; status = if (it == null) "You have the newest release." else "" }
-                    .onFailure { status = it.message ?: "Could not check" }
-            }
-        }
-        if (status.isNotEmpty()) Note(status)
-        update?.let { u ->
-            Panel("Phone Use ${u.tag}") {
-                Note(u.notes.take(4000).ifBlank { "No release notes." })
-                if (pending == null) Primary("Download now") { Updater.download(context) }
-                Secondary("Later") { update = null }
-            }
-        }
     }
 }

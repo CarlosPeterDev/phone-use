@@ -421,6 +421,82 @@ def locking(mcp):
     adb("shell", "locksettings", "clear", "--old", "1234")
 
 
+def new_features(mcp):
+    """Change reports, the task plan, Never rules, and honest answers when Wireless debugging is absent."""
+    tool = json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"][0]
+    check(tool["title"] == "Phone Use", "the tool is called Phone Use", tool["title"])
+    mcp.call("press_key", key="home")
+    text = has(mcp, "open_app says what is in front", "open_app", "It is in front", app="Settings")
+    time.sleep(2)
+    mcp.call("get_screen")
+    has(mcp, "an action reports the change", "scroll", "The screen changed", direction="down")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    has(mcp, "a touch on a changed screen is stopped", "tap", "screen_changed", error=True, x=500, y=500)
+    mcp.call("press_key", key="home")
+    mcp.call("open_app", app="Settings")
+    time.sleep(2)
+    began = time.time()
+    has(mcp, "timed steps run in order", "run_sequence", "Step 2 scroll", steps=[
+        {"action": "scroll", "direction": "down", "delay_ms": 1500}, {"action": "scroll", "direction": "up"}])
+    check(time.time() - began >= 1.5, "the step delay is waited", time.time() - began)
+    has(mcp, "a bad delay is refused", "run_sequence", "delay_ms", error=True,
+        steps=[{"action": "scroll", "direction": "down", "delay_ms": 999999}])
+    has(mcp, "the AI can say the task is finished", "report", "owner has been told", status="completed", summary="Tried the steps")
+    time.sleep(2)
+    check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "the finished notification is posted")
+    has(mcp, "task plan is saved", "task_context", "Goal: Try the plan", goal="Try the plan", remaining="one; two")
+    has(mcp, "task plan is remembered", "get_task_status", "Remaining: one; two")
+    send("--es rule delete:NEVER")
+    time.sleep(1)
+    mcp.call("write_file", path="Download/pu/keep.txt", content="x")
+    has(mcp, "Never stops an action without asking", "delete", "never_allowed", error=True, path="Download/pu/keep.txt")
+    send("--es rule delete:none")
+    has(mcp, "adb reports that it is not allowed", "adb", "not allowed by the owner", op="status")
+    has(mcp, "virtual display reports why not", "virtual_display", "Wireless debugging" if API >= 31 else "Android 12", op="status")
+    if API >= 31:
+        virtual_display(mcp)
+    mcp.call("press_key", key="home")
+
+
+def virtual_display(mcp):
+    """The real helper, started as shell the way the paired connection starts it."""
+    send("--es adb yes --es ask no --es screenshots yes")
+    adb("logcat", "-c")
+    send("--es helper yes")
+    time.sleep(2)
+    command = re.findall(r"helper=(CLASSPATH=.*?echo started)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+    check(bool(command), "helper command is ready")
+    if not command:
+        return
+    adb("shell", command[-1])
+    time.sleep(5)
+    has(mcp, "open an app on the virtual display", "open_app", "Virtual display", app="Settings", display="virtual")
+    time.sleep(4)
+    has(mcp, "read the virtual display", "get_screen", "com.android.settings", display="virtual")
+    err, text, image = mcp.call("screenshot", display="virtual")
+    check(not err and bool(image), "screenshot of the virtual display", text[:80])
+    if image:
+        open("out/screenshots/virtual.jpg", "wb").write(base64.b64decode(image))
+    has(mcp, "scroll the virtual display", "scroll", "Scrolled", direction="down", display="virtual")
+    has(mcp, "the phone's own screen stayed where it was", "get_foreground_app", "launcher")
+    shot("virtual-viewer", "virtual")
+    has(mcp, "close the virtual display", "virtual_display", "Closed", op="close")
+    send("--es adb no --es ask yes")
+
+
+def update_screens():
+    body = ("## What's New\n\nA **bold** step with a [link](https://github.com/CarlosPeterDev/phone-use).\n\n"
+            "![Home](https://raw.githubusercontent.com/CarlosPeterDev/phone-use/main/app/src/main/res/drawable-nodpi/tut_home.png)\n\n"
+            "## Bug Fixes\n- one\n  - nested\n\n```\ncode block\n```")
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(6)
+    send("--es release " + base64.b64encode(body.encode()).decode())
+    shot("update-prompt", wait=4)
+    shot("whats-new", "updates", 6)
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
@@ -503,6 +579,7 @@ def main():
     always_allow(mcp)
     full_control(mcp, apk)
     more_actions(mcp)
+    new_features(mcp)
     locking(mcp)
     mcp.call("device_info")
     time.sleep(26)
@@ -511,7 +588,8 @@ def main():
     shot("connect", "connect", 5)
     shot("settings", "settings")
     shot("help", "help")
-    shot("tutorials", "tutorials")
+    shot("adb", "adb")
+    shot("rules", "rules")
     shot("guide-gemini", "guide:gemini")
     shot("guide-address", "guide:address")
     shot("guide-claude", "guide:claude")
@@ -540,6 +618,7 @@ def main():
     send("--es session stop")
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
+    update_screens()
 
 
 try:

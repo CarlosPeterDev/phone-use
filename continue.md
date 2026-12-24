@@ -1,9 +1,19 @@
-# Engineering handoff (2026-12-22)
+# Engineering handoff (2026-12-24)
 
 ## State
-- 2.3.0: approvals with Always allow, guides for Claude, ChatGPT and Gemini, when a new connector is needed, tutorials.
-- `legacy-backup` (ef3123b) holds the earlier app and must never be changed.
+- 2.4.0 on branch `feature/2.4`, to be published as `2.4.0-beta.1` (prerelease). No stable 2.4.0 without the owner's word.
+- `legacy-backup` (ef3123b) holds the earlier app and must never be changed. The Wireless debugging and virtual
+  display code in `app/.../adb/` was copied from it.
 - README design is the owner's; edit sections, do not rewrite it.
+
+## 2.4 decisions
+- One MCP tool, id `phone` (ids cannot contain spaces), title "Phone Use". New actions: `task_context`, `adb`,
+  `virtual_display`; `display=virtual` on screen actions (`Routing.kt`).
+- Rules are Allow, Ask or Never per kind of action (`Rules.kt`, `Config.kt`).
+- `run_sequence`: up to 30 steps, `delay_ms` per step, stops when another app comes to the front.
+- "Task finished" is spoken by default, announced on every `report`; idle fallback default is 60 s.
+- Screenshot permission is stored, not per session.
+- Updates are checked on each return to the foreground; release text is the GitHub release body only.
 
 ## Layout
 - `core/`: HTTP, OAuth, MCP (`Mcp.kt`), actions, lock waiting (`LockGate.kt`), task tracking. Tests: `./gradlew :core:check`.
@@ -16,6 +26,9 @@ See `result.txt` on each evidence branch for what passed on which Android versio
 ## Not tested
 A physical phone; a real Gemini session with the new actions; Claude or ChatGPT accounts; tunnel behaviour on internet loss; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;
 updater install; restart after process death.
+Added in 2.4 and not tested anywhere but where the evidence says: pairing with Wireless debugging (the emulator test
+starts the helper through plain `adb shell` instead), the `adb` action over a real pairing, the virtual display on a
+physical phone, and whether the voice alert is audible.
 
 ## Differences from docs/SPEC.md
 - Approval is a label heuristic plus every press in system settings and installers; it does not cover Linux commands.

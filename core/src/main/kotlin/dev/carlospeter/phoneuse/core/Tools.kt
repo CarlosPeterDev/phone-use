@@ -93,7 +93,9 @@ object Phone {
         for ((name, uses) in params) {
             if (uses.first().type == Type.STEPS) properties[name] = mapOf(
                 "type" to "array", "description" to uses.first().description,
-                "items" to mapOf("type" to "object", "properties" to LinkedHashMap(properties), "required" to listOf("action"))
+                "items" to mapOf("type" to "object", "properties" to LinkedHashMap(properties).apply {
+                    put("delay_ms", mapOf("type" to "integer", "description" to "Wait after this step in milliseconds, up to 10000"))
+                }, "required" to listOf("action"))
             )
         }
         val list = actions.joinToString("\n") { a ->
@@ -102,10 +104,10 @@ object Phone {
         }
         return mapOf(
             "name" to NAME,
-            "title" to "Phone",
+            "title" to "Phone Use",
             // Honest hints: this one tool can change and delete things, so clients may ask before each use.
-            "annotations" to mapOf("title" to "Phone", "readOnlyHint" to false, "destructiveHint" to true, "idempotentHint" to false, "openWorldHint" to true),
-            "description" to "Control the owner's Android phone. Pick an action and pass its arguments.\n$list",
+            "annotations" to mapOf("title" to "Phone Use", "readOnlyHint" to false, "destructiveHint" to true, "idempotentHint" to false, "openWorldHint" to true),
+            "description" to "Phone Use: see and control the owner's Android phone. Pick an action and pass its arguments.\n$list",
             "inputSchema" to mapOf("type" to "object", "properties" to properties, "required" to listOf("action"))
         )
     }

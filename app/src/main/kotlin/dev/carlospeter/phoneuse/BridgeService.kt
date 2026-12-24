@@ -24,7 +24,6 @@ data class Session(
     val running: Boolean = false,
     val paused: Boolean = false,
     /** Allowed again for every session; never remembered. */
-    val screenshots: Boolean = false,
     val port: Int = 0,
     val url: String? = null,
     val since: Long = 0,
@@ -84,7 +83,8 @@ class BridgeService : Service() {
         val mcp = Mcp(
             DeviceTools(this, system).all(), app.oauth, app.tracker,
             { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log,
-            localToken = { local }, gate = app.gate
+            localToken = { local }, gate = app.gate,
+            front = { ScreenService.running.value?.rootInActiveWindow?.packageName?.toString() }
         )
         val s = HttpServer(mcp::handle)
         val port = try {
@@ -183,6 +183,7 @@ class BridgeService : Service() {
         app.gate.cancel()
         app.tracker.stop()
         linux?.stopAll()
+        app.virtual.let { screen -> thread { screen.close() } }
         state.value = Session()
         if (app.config.wantRunning) {
             getSystemService(NotificationManager::class.java).notify(

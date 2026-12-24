@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import dev.carlospeter.phoneuse.core.Task
 import java.util.Locale
@@ -17,6 +18,7 @@ class Announcer(private val context: Context) {
         val config = (context.applicationContext as App).config
         val title = when (task.status) {
             "completed", "finished" -> "Task finished"
+            "partial" -> "Task partly finished"
             "failed" -> "Task failed"
             "blocked" -> "Task blocked"
             else -> return
@@ -35,21 +37,51 @@ class Announcer(private val context: Context) {
         if (config.speech && manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) speak(title)
     }
 
+    fun test(): String {
+        speak("Task finished")
+        val manager = context.getSystemService(NotificationManager::class.java)
+        return when {
+            context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ->
+                "Media volume is at zero, so nothing can be heard. Turn it up."
+            manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL ->
+                "Do Not Disturb is on: real tasks stay silent."
+            else -> "Speaking. If you hear nothing, install or enable a text-to-speech engine in Android settings."
+        }
+    }
+
+    private var ready = false
+    private var waiting = ""
+
     @Synchronized
     private fun speak(text: String) {
-        val ready = speech
-        if (ready != null) {
-            ready.speak(text, TextToSpeech.QUEUE_FLUSH, null, "done")
+        waiting = text
+        val engine = speech
+        if (engine != null) {
+            // While the engine is still starting, its start speaks the newest text.
+            if (ready && engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "done") == TextToSpeech.ERROR) {
+                // The engine can be killed while the app sits in the background.
+                engine.shutdown()
+                speech = null
+                ready = false
+                speak(text)
+            }
             return
         }
-        speech = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                speech?.language = Locale.US
-                speech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "done")
-            } else {
-                speech = null
-            }
+        speech = TextToSpeech(context.applicationContext) { status -> started(status) }
+    }
+
+    @Synchronized
+    private fun started(status: Int) {
+        val engine = speech
+        if (status != TextToSpeech.SUCCESS || engine == null) {
+            (context.applicationContext as App).config.log("No text-to-speech engine answered")
+            speech = null
+            return
         }
+        ready = true
+        // Without English voice data the engine stays silent, so fall back to its own language.
+        if (engine.setLanguage(Locale.US) < TextToSpeech.LANG_AVAILABLE) engine.setLanguage(Locale.getDefault())
+        engine.speak(waiting, TextToSpeech.QUEUE_FLUSH, null, "done")
     }
 }
 

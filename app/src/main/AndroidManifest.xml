@@ -77,6 +77,15 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
 
+        <!-- Wireless debugging: the pairing notification, and the one door for Phone Use's own shell helper.
+             Ordinary apps cannot hold that permission, and the provider also checks the caller and a one-time token. -->
+        <service android:name=".adb.PairingService" android:exported="false" android:foregroundServiceType="shortService" />
+        <provider
+            android:name=".adb.ServerLinkProvider"
+            android:authorities="${applicationId}.helper"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <receiver android:name=".CancelHeldWork" android:exported="false" />
 
         <service

@@ -4,8 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.util.Base64
+import dev.carlospeter.phoneuse.adb.AdbLink
+import dev.carlospeter.phoneuse.core.Decision
 import dev.carlospeter.phoneuse.core.Secrets
-import kotlinx.coroutines.flow.update
+import dev.carlospeter.phoneuse.core.Update
+import dev.carlospeter.phoneuse.core.Version
 
 class TestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -19,7 +23,17 @@ class TestReceiver : BroadcastReceiver() {
         if (intent.hasExtra("full")) config.fullControl = intent.getStringExtra("full") == "yes"
         if (intent.hasExtra("ask")) config.askFirst = intent.getStringExtra("ask") == "yes"
         if (intent.hasExtra("locktest")) LockRecovery.start(context)
-        if (intent.hasExtra("screenshots")) BridgeService.state.update { it.copy(screenshots = true) }
+        if (intent.hasExtra("adb")) config.adbAccess = intent.getStringExtra("adb") == "yes"
+        // Stands in for pairing on the emulator: the test runs this command as shell, as the paired connection would.
+        if (intent.hasExtra("helper")) Log.i("PhoneUseTest", "helper=${AdbLink.expectHelper(context)}")
+        intent.getStringExtra("rule")?.split(':')?.let { (id, decision) ->
+            config.setRule(id, id, Decision.entries.firstOrNull { it.name == decision })
+        }
+        intent.getStringExtra("release")?.let { encoded ->
+            val body = String(Base64.decode(encoded, Base64.DEFAULT))
+            UpdateCheck.show(Update(Version(99, 0, 0), "v99.0.0", body, "", 12_000_000, "", "2027-01-02T03:04:05Z"))
+        }
+        if (intent.hasExtra("screenshots")) config.screenshots = true
         val s = BridgeService.state.value
         Log.i("PhoneUseTest", "status=running:${s.running} port:${s.port} url:${s.url} token:${config.token} a11y:${ScreenService.running.value != null} reached:${s.reachableAt > 0}")
         Log.i("PhoneUseTest", "locktest=${LockRecovery.state.value.step}")

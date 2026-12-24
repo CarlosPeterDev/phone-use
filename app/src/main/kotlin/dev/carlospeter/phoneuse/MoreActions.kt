@@ -424,6 +424,8 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             line(context.packageManager.canRequestPackageInstalls(), "install_app", "request_access access=install_apps"),
             line(PhoneNotifications.allowed(context), "get_notifications, notification_action", "request_access access=notification_access"),
             line(Settings.System.canWrite(context), "brightness_control level", "request_access access=write_settings"),
+            line(adbReady(), "adb", "Wireless debugging is ${adbStatus()}"),
+            line(app.virtual.unavailableReason() == null, "display=virtual", app.virtual.unavailableReason().orEmpty()),
             "Never possible: unlocking the phone, reading passwords, other apps' private data without root."
         ).joinToString("\n"))
     },

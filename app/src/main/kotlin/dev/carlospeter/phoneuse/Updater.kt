@@ -49,13 +49,34 @@ object Updater {
                 200 -> c.inputStream.bufferedReader().readText().also {
                     p.edit().putString("etag", c.getHeaderField("ETag")).putString("body", it).apply()
                 }
-                403, 429 -> throw IOException("GitHub's rate limit is used up. Try again later.")
+                403, 429 -> {
+                    val reset = c.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
+                    val when_ = reset?.let { " after " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it * 1000)) }.orEmpty()
+                    throw IOException("GitHub's rate limit is used up. Try again later$when_.")
+                }
                 else -> throw IOException("GitHub answered ${c.responseCode}")
             }
         } finally {
             c.disconnect()
         }
-        return Updates.parseList(body, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+        return parse(body)
+    }
+
+    private fun parse(body: String) = Updates.parseList(body, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+
+    /** What the last successful check found, for showing at once and when offline. */
+    fun remembered(context: Context): Update? = prefs(context).getString("body", null)?.let(::parse)
+
+    fun dismissed(context: Context): String? = prefs(context).getString("dismissed", null)
+
+    /** "Later": do not interrupt about this release again. A newer one still will. */
+    fun dismiss(context: Context, tag: String) = prefs(context).edit().putString("dismissed", tag).apply()
+
+    /** True once for each release the background check has not yet announced or the owner put off. */
+    internal fun announceOnce(context: Context, update: Update): Boolean {
+        if (!Updates.shouldPrompt(update, dismissed(context)) || prefs(context).getString("announced", null) == update.tag) return false
+        prefs(context).edit().putString("announced", update.tag).apply()
+        return true
     }
 
     /** A downloaded, verified update waiting to be installed. */
@@ -115,6 +136,8 @@ object Updater {
         } finally {
             c.disconnect()
         }
+        // A connection that ends early must not count as a finished download; the part is kept and resumed.
+        if (update.size > 0 && part.length() < update.size) throw IOException("The download was interrupted")
         fun refuse(why: String): Nothing {
             part.delete()
             throw SecurityException(why)
@@ -193,7 +216,9 @@ class CheckWorker(context: Context, params: WorkerParameters) : Worker(context, 
             return Result.success()
         }
         val update = runCatching { Updater.check(applicationContext) }.getOrElse { return Result.retry() } ?: return Result.success()
-        Updater.notify(applicationContext, "Phone Use ${update.tag} is available", "Tap to see what is new and fixed.")
+        if (Updater.announceOnce(applicationContext, update)) {
+            Updater.notify(applicationContext, "Phone Use ${update.tag} is available", "Tap to see what is new and fixed.")
+        }
         return Result.success()
     }
 }

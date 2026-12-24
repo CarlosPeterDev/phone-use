@@ -5,7 +5,7 @@ plugins {
 }
 
 // Releases take their version from the tag: vMAJOR.MINOR.PATCH.
-val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.3.1"
+val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.4.0"
 val (major, minor, patch) = version.substringBefore('-').split('.').map { it.toInt() }
 check(minor < 1000 && patch < 1000) { "Minor and patch versions must be below 1000" }
 val officialCert = rootProject.file("signing/official-cert-sha256.txt").readText().trim()
@@ -45,9 +45,12 @@ android {
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures { compose = true; buildConfig = true; aidl = true }
     // cloudflared is run as a program, so it must be extracted to disk at install time.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }
+    }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
 
@@ -62,4 +65,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    // Pairing with this phone's own Wireless debugging. Licences: docs/THIRD_PARTY.md
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
 }

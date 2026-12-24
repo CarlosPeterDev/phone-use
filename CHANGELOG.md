@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4.0
+
+What's new:
+- The tool is now called "Phone Use". It reports whether the screen changed, keeps the plan of a longer task, and stops a touch aimed at a screen that changed under it.
+- Optional Wireless debugging: a virtual display the AI can work on while you use your phone, and fixed file and app queries.
+- Several taps and swipes in one step, each with its own wait, for easy and known controls.
+- Approvals can be set to Allow, Ask or Never for each kind of action.
+- One Help & Guides screen.
+- Update checks each time the app is opened; What's New shows the full release description with pictures.
+
+Fixed:
+- "Task finished" is now spoken: the voice alert is on unless you switch it off, is said again when the AI reports the end, and has a "Hear it now" test.
+- The screenshot permission stays on until you switch it off, instead of ending with the session.
+
 ## 2.3.1
 
 What's new:

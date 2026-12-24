@@ -28,7 +28,7 @@ import dev.carlospeter.phoneuse.R
 import dev.carlospeter.phoneuse.core.Secrets
 import kotlinx.coroutines.flow.update
 
-private val tabs = listOf("home" to "Home", "connect" to "Connect", "activity" to "Activity", "settings" to "Settings")
+private val tabs = listOf("home" to "Home", "connect" to "Connect", "activity" to "Activity", "help" to "Help", "settings" to "Settings")
 
 @Composable
 fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
@@ -40,7 +40,10 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
         }
         return@PhoneUseTheme
     }
-    BackHandler(screen != "home") { go(when (screen) { "help", "updates", "lock" -> "settings"; "tutorials" -> "home"; else -> if (screen.startsWith("guide:")) "tutorials" else "home" }) }
+    BackHandler(screen != "home") {
+        go(when (screen) { "updates", "lock", "adb", "rules" -> "settings"; "virtual" -> "adb"; else -> if (screen.startsWith("guide:")) "help" else "home" })
+    }
+    UpdatePrompt(screen, go)
     Scaffold(bottomBar = {
         NavigationBar {
             tabs.forEach { (id, label) ->
@@ -48,6 +51,7 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
                     "home" -> Icons.Filled.Home
                     "connect" -> Icons.Filled.Share
                     "activity" -> Icons.Filled.DateRange
+                    "help" -> Icons.Filled.Info
                     else -> Icons.Filled.Settings
                 }
                 NavigationBarItem(screen == id, { go(id) }, { Icon(icon, null) }, label = { Text(label) })
@@ -59,10 +63,12 @@ fun Root(screen: String, resumes: Int, go: (String) -> Unit) = PhoneUseTheme {
                 "connect" -> Connect(resumes, go)
                 "activity" -> Activity()
                 "settings" -> SettingsScreen(resumes, go)
-                "help" -> Help { go("connect") }
-                "updates" -> Updates(resumes)
+                "help", "tutorials" -> Help(go)
+                "updates" -> UpdateCenter(resumes, go)
+                "adb" -> WirelessScreen(resumes, go)
+                "virtual" -> VirtualViewer()
+                "rules" -> RulesScreen(go)
                 "lock" -> LockRecoveryScreen(resumes)
-                "tutorials" -> Tutorials(go)
                 else -> if (screen.startsWith("guide:")) TutorialScreen(screen.removePrefix("guide:"), go) else Home(resumes, go)
             }
         }
@@ -138,12 +144,13 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
                     BridgeService.state.update { it.copy(paused = !it.paused) }
                 }
                 Secondary("Stop") { BridgeService.stop(context) }
+                var shots by remember(resumes) { mutableStateOf(app.config.screenshots) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Allow screenshots")
-                        Note("For this session only")
+                        Note("Stays on until you switch it off")
                     }
-                    Switch(session.screenshots, { on -> BridgeService.state.update { it.copy(screenshots = on) } })
+                    Switch(shots, { shots = it; app.config.screenshots = it })
                 }
             } else {
                 Primary("Start session", ready) { BridgeService.start(context) }
@@ -151,38 +158,36 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
             }
         }
 
-        Secondary("Tutorials") { go("tutorials") }
-
         if (!can.password) Panel("1. Set a connection password  (required)") {
             Note("You type this once in the browser when you link your AI client. It stops anyone else who finds the address.")
             PasswordFields { changes++ }
         }
         if (!can.accessibility) Panel("2. Turn on screen control  (required)") {
             if (App.instance.config.accessibilityWasOn) Note("It was on before and Android switched it off. Turn it on again.", Warn)
-            Note("This Accessibility service is what reads the screen and taps for you. Open Accessibility settings, choose Phone Use, and switch it on.")
+            Note("It reads the screen and taps for you. Choose Phone Use in Accessibility settings and switch it on.")
             if (can.accessibilityListed) Note("Android lists it as on but has not connected it. Switch it off and on again.", Warn)
             Primary("Open Accessibility settings") { context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             if (Build.VERSION.SDK_INT >= 33) {
-                Note("Is the switch greyed out, or does Android say \"Restricted setting\"? Apps installed outside a store need one extra step: open App info, tap ⋮, choose \"Allow restricted settings\", then try again.")
+                Note("Switch greyed out? In App info tap ⋮, choose \"Allow restricted settings\", then try again.")
                 Secondary("Open App info") { context.details() }
             }
         }
         if (!can.notifications) Panel("Notifications  (recommended)") {
-            Note("Tells you when the AI has finished, and shows the running session. Without it you only see this inside the app.")
+            Note("Tells you when the AI has finished, and shows the running session.")
             Secondary("Allow notifications") {
                 if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }
         }
         if (!can.battery) Panel("Keep running  (recommended)") {
-            Note("Lets Android leave the session alone while the screen is off. It uses more battery. Some phones also need \"Autostart\" or \"No restrictions\" switched on in App info.")
+            Note("Keeps the session alive with the screen off, using more battery.")
             Secondary("Ask Android") {
                 context.open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
             }
             Secondary("Open App info") { context.details() }
         }
         if (!can.full || !can.storage) Panel("Full control  (optional)") {
-            Note("Let the AI work with your files, install apps and use a Linux system. You switch it on in Settings.")
+            Note("Files, app installs and a Linux system.")
             Secondary("Open Settings") { go("settings") }
         }
         Panel("What the AI can do here") {
@@ -191,7 +196,9 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
             Note(line(can.accessibility && Build.VERSION.SDK_INT >= 30, "Screenshots, when you allow them for a session"))
             Note(line(can.full && can.storage, "Organise and edit your files"))
             Note(line(can.full, "Run commands in its own Linux, install apps"))
-            Note(if (App.instance.config.askFirst) "It asks you on screen before sending, paying, deleting, installing and similar actions. That check reads button labels and cannot see inside Linux commands, so watch important tasks." else "Asking before risky actions is switched off.")
+            Note(line(App.instance.virtual.unavailableReason() == null, "Work on a virtual display while you use the phone"))
+            Note(if (App.instance.config.askFirst) "It asks before sending, paying, deleting and installing. The check reads button labels and cannot see inside Linux commands, so watch important tasks." else "Asking before risky actions is switched off.",
+                if (App.instance.config.askFirst) Muted else Warn)
         }
         Panel("Without an AI") {
             Note("Controls you can use yourself to check that screen control works.")

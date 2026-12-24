@@ -2,4 +2,14 @@
 <resources>
     <string name="app_name">Phone Use</string>
     <string name="screen_service_description">Lets an AI client you connected, and only while a session is running, read what is on the screen and tap, swipe and type for you. It can take a screenshot only if you allow screenshots for the session. Passwords are never read.</string>
+    <string name="pair_channel">Wireless debugging pairing</string>
+    <string name="pair_title">Pair Phone Use</string>
+    <string name="pair_waiting">Open Wireless debugging, then tap “Pair device with pairing code”.</string>
+    <string name="pair_found">Pairing screen found. Enter the six-digit code.</string>
+    <string name="pair_enter_code">Enter code</string>
+    <string name="pair_code_hint">Six-digit code</string>
+    <string name="pair_bad_code">The code has six digits. Try again.</string>
+    <string name="pair_working">Pairing…</string>
+    <string name="pair_failed">Pairing failed. Check the code and try again.</string>
+    <string name="pair_done">Paired. Keep Wireless debugging on to use it.</string>
 </resources>

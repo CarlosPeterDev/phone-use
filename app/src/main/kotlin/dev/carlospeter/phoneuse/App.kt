@@ -3,6 +3,9 @@ package dev.carlospeter.phoneuse
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import dev.carlospeter.phoneuse.core.LockGate
 import dev.carlospeter.phoneuse.core.OAuth
 import dev.carlospeter.phoneuse.core.Store
@@ -21,6 +24,8 @@ class App : Application() {
         private set
     val tasks = MutableStateFlow<List<dev.carlospeter.phoneuse.core.Task>>(emptyList())
     private lateinit var announcer: Announcer
+    /** The second screen, shared by the AI's actions and the screen that shows it. */
+    val virtual by lazy { VirtualScreen(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -45,7 +50,16 @@ class App : Application() {
             override fun save(text: String) { config.oauthState = text }
         }, { config.passwordHash }, log = config::log)
         Updater.schedule(this, config.checkUpdates)
+        // Once each time the app comes to the front, whether it was just opened or had stayed in the background.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (config.checkUpdates) UpdateCheck.run(this@App)
+            }
+        })
     }
+
+    /** Speaks the finished message now, and says why nothing would be heard. */
+    fun testSpeech(): String = announcer.test()
 
     private fun channels() {
         val manager = getSystemService(NotificationManager::class.java)

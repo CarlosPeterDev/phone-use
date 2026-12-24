@@ -28,6 +28,10 @@ Changed for 2.4: `core/` (Mcp, Tools, Tasks, Updates, Markdown, Rules, TaskConte
 (adb/, VirtualScreen, Routing, AdbActions, UpdateCheck, Announcer, Config, ui/), `ci/e2e.py`.
 beta.2: on the owner's tablet beta.1 failed Test connection (port not announced, stale saved port). Fixed with a
 search of 127.0.0.1 and an exit-line read; the emulator test now pairs for real and starts the helper over it.
+beta.3: floating virtual-display window (`FloatingScreen`, accessibility overlay, hidden during phone gestures and
+screenshots), screen choice (AI / virtual only / phone only, `Routing.kt`), three tabs, grouped settings with search,
+Permissions page, themes, Arabic (`Arabic.kt`, English is the key; new UI text needs an entry). Passed on the
+emulators (commit 37ce03d); not on a device. Composio as a middle layer for ChatGPT was suggested to the owner, untested.
 Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested
@@ -39,7 +43,7 @@ physical phone, and whether the voice alert is audible.
 
 ## Differences from docs/SPEC.md
 - Approval is a label heuristic plus every press in system settings and installers; it does not cover Linux commands.
-- No start at boot, no named tunnel, no Arabic translation.
+- No start at boot, no named tunnel. Arabic covers the screens, not notifications, errors or tool results.
 
 ## Releasing
 Run the Build workflow with a version. A version with a suffix (`-beta.1`) is a prerelease and does not become Latest.

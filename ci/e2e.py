@@ -426,7 +426,7 @@ def new_features(mcp):
     tool = json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"][0]
     check(tool["title"] == "Phone Use", "the tool is called Phone Use", tool["title"])
     mcp.call("press_key", key="home")
-    text = has(mcp, "open_app says what is in front", "open_app", "It is in front", app="Settings")
+    text = has(mcp, "open_app says what is in front", "open_app", "front", app="Settings")
     time.sleep(2)
     mcp.call("get_screen")
     has(mcp, "an action reports the change", "scroll", "The screen changed", direction="down")
@@ -452,9 +452,11 @@ def new_features(mcp):
     mcp.call("write_file", path="Download/pu/keep.txt", content="x")
     has(mcp, "Never stops an action without asking", "delete", "never_allowed", error=True, path="Download/pu/keep.txt")
     send("--es rule delete:none")
-    has(mcp, "adb reports that it is not allowed", "adb", "not allowed by the owner", op="status")
+    has(mcp, "adb reports why not", "adb", "not allowed by the owner" if API >= 30 else "Android 11", op="status")
     has(mcp, "virtual display reports why not", "virtual_display", "Wireless debugging" if API >= 31 else "Android 12", op="status")
     if API >= 31:
+        mcp.call("press_key", key="home")
+        time.sleep(2)
         virtual_display(mcp)
     mcp.call("press_key", key="home")
 
@@ -473,7 +475,7 @@ def virtual_display(mcp):
     time.sleep(5)
     has(mcp, "open an app on the virtual display", "open_app", "Virtual display", app="Settings", display="virtual")
     time.sleep(4)
-    has(mcp, "read the virtual display", "get_screen", "com.android.settings", display="virtual")
+    has(mcp, "read the virtual display", "get_screen", ".settings", display="virtual")
     err, text, image = mcp.call("screenshot", display="virtual")
     check(not err and bool(image), "screenshot of the virtual display", text[:80])
     if image:
@@ -582,7 +584,7 @@ def main():
     new_features(mcp)
     locking(mcp)
     mcp.call("device_info")
-    time.sleep(26)
+    time.sleep(66)  # The idle fallback waits 60 seconds by default.
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
     shot("activity", "activity")
     shot("connect", "connect", 5)

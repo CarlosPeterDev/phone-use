@@ -548,8 +548,11 @@ def pairing():
     adb("shell", "settings", "put", "global", "development_settings_enabled", "1")
     adb("shell", "settings", "put", "global", "adb_wifi_enabled", "1")
     time.sleep(3)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    adb("shell", "am", "force-stop", "com.android.settings")
     adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
-    time.sleep(3)
+    time.sleep(5)
     allow_network()
     tap_text("Wireless debugging")
     allow_network()
@@ -585,6 +588,9 @@ def pairing():
     check(result.startswith("Connected"), "Test connection", result)
     reply = logged("adbshell")
     check(reply == "2000", "a command runs as shell", reply)
+    send("--es connect yes")
+    started = logged("connect", 90)
+    check(started == "helper running", "the helper starts over the paired connection", started)
     print(adb("logcat", "-d", "-s", "PhoneUseAdb:*"))
 
 

@@ -35,6 +35,7 @@ internal const val SHELL_UID = 2000
 /** Android debugging is only ever reached on this phone itself, never at an address found on the network. */
 private const val LOCAL = "127.0.0.1"
 private const val TAG = "PhoneUseAdb"
+private val EXIT_LINE = Regex("\\[exit (\\d+)]\\s*$")
 private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 
 /**
@@ -341,6 +342,8 @@ object AdbLink {
                         val n = input.read(buffer)
                         if (n < 0) break
                         synchronized(out) { out.append(String(buffer, 0, n)) }
+                        // The exit line is the end; the stream does not always report that it was closed.
+                        if (EXIT_LINE.containsMatchIn(synchronized(out) { out.takeLast(20).toString() })) break
                     }
                 }
             }.apply { isDaemon = true; start() }
@@ -356,8 +359,8 @@ object AdbLink {
             }
             runCatching { stream.close() }
             val text = synchronized(out) { out.toString() }
-            val code = Regex("\\[exit (\\d+)]\\s*$").find(text)
-            val body = text.replace(Regex("\\[exit \\d+]\\s*$"), "").trim()
+            val code = EXIT_LINE.find(text)
+            val body = text.replace(EXIT_LINE, "").trim()
             if (code == null) throw ToolException("adb_failed", "The shell gave no exit status. Output: ${body.take(500)}")
             if (code.groupValues[1] != "0") throw ToolException("adb_failed", "The command failed (exit ${code.groupValues[1]}). ${body.take(500)}".trim())
             body.ifEmpty { "Done." }

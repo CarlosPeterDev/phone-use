@@ -67,7 +67,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         return s
     }
 
-    internal fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
+    internal fun front(s: ScreenService) = s.root()?.packageName?.toString() ?: ""
 
     /** [rule] and [title] name the kind of action, for the owner's Allow, Ask and Never rules. */
     internal fun ask(s: ScreenService?, what: String, rule: String, title: String, fallback: Decision = Decision.ASK) {
@@ -128,7 +128,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     }.trim()
 
     internal fun readScreen(s: ScreenService): String {
-        val root = s.rootInActiveWindow ?: throw ToolException("no_window", "Android reports no readable window right now")
+        val root = s.root() ?: throw ToolException("no_window", "Android reports no readable window right now")
         val (w, h) = screenSize()
         val found = mutableListOf<Element>()
         val lines = StringBuilder()
@@ -323,7 +323,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             timeoutSeconds = 30) { a ->
             val s = service()
             val node = a.int("element")?.let { element(it).node }
-                ?: s.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?: s.root()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                 ?: throw ToolException("no_field", "No text field is focused. Tap one first.")
             if (node.isPassword) throw ToolException("blocked", "Phone Use does not type into password fields")
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, a.string("text")) }

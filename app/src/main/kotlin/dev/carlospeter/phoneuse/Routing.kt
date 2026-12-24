@@ -22,7 +22,7 @@ private val display = Param("display", Type.STRING, "phone (default), or virtual
 
 /** A cheap fingerprint of what is visible; 0 when nothing can be read. */
 private fun signature(s: ScreenService): Int {
-    val root = s.rootInActiveWindow ?: return 0
+    val root = s.root() ?: return 0
     var hash = root.packageName?.hashCode() ?: 0
     var count = 0
     val r = android.graphics.Rect()

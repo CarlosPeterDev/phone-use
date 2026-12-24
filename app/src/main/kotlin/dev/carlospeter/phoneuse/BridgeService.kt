@@ -84,7 +84,7 @@ class BridgeService : Service() {
             DeviceTools(this, system).all(), app.oauth, app.tracker,
             { Secrets.sha256(config.token) }, { state.value.url }, BuildConfig.VERSION_NAME, config::log,
             localToken = { local }, gate = app.gate,
-            front = { ScreenService.running.value?.rootInActiveWindow?.packageName?.toString() }
+            front = { ScreenService.running.value?.root()?.packageName?.toString() }
         )
         val s = HttpServer(mcp::handle)
         val port = try {

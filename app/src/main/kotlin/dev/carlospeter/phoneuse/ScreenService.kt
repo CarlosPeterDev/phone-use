@@ -16,6 +16,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.carlospeter.phoneuse.core.ToolException
@@ -38,6 +40,19 @@ class ScreenService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+
+    /**
+     * The front window of the phone's own screen. While the virtual display is open, Android's "active window" can be
+     * one on that display, which would make actions meant for the phone read or check the wrong screen.
+     */
+    fun root(): AccessibilityNodeInfo? {
+        if (!(application as App).virtual.open) return rootInActiveWindow
+        // [getWindows] lists the phone's own display only.
+        val apps = windows
+        val front = apps.firstOrNull { it.isActive }
+            ?: apps.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.maxByOrNull { it.layer }
+        return front?.root
+    }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         remove()

@@ -71,7 +71,7 @@ private fun path(points: List<Pair<Float, Float>>) = Path().apply {
 
 private fun DeviceTools.field(id: Int?): AccessibilityNodeInfo {
     val node = id?.let { element(it).node }
-        ?: service().rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        ?: service().root()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         ?: throw ToolException("no_field", "No text field is focused. Tap one first.")
     if (node.isPassword) throw ToolException("blocked", "Phone Use does not touch password fields")
     return node
@@ -113,7 +113,7 @@ private fun DeviceTools.match(query: String): String? {
 
 private fun DeviceTools.foreground(): String {
     repeat(8) {
-        service().rootInActiveWindow?.packageName?.toString()?.let { return it }
+        service().root()?.packageName?.toString()?.let { return it }
         Thread.sleep(250)
     }
     throw ToolException("no_window", "Android reports no readable window right now")

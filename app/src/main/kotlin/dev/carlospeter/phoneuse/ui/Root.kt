@@ -144,13 +144,13 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
                     BridgeService.state.update { it.copy(paused = !it.paused) }
                 }
                 Secondary("Stop") { BridgeService.stop(context) }
-                var shots by remember(resumes) { mutableStateOf(app.config.screenshots) }
+                var shots by remember(resumes) { mutableStateOf(App.instance.config.screenshots) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Allow screenshots")
                         Note("Stays on until you switch it off")
                     }
-                    Switch(shots, { shots = it; app.config.screenshots = it })
+                    Switch(shots, { shots = it; App.instance.config.screenshots = it })
                 }
             } else {
                 Primary("Start session", ready) { BridgeService.start(context) }

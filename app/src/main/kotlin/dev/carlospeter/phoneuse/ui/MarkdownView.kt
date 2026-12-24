@@ -58,8 +58,9 @@ private fun rich(spans: List<Markdown.Span>): AnnotatedString {
                 background = if (s.code) code else Color.Unspecified,
                 textDecoration = if (s.strike) TextDecoration.LineThrough else null
             )
-            if (s.link != null) {
-                withLink(LinkAnnotation.Url(s.link, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) {
+            val target = s.link
+            if (target != null) {
+                withLink(LinkAnnotation.Url(target, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) {
                     withStyle(style) { append(s.text) }
                 }
             } else withStyle(style) { append(s.text) }

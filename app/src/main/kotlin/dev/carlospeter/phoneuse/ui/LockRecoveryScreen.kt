@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.carlospeter.phoneuse.LockRecovery
+import dev.carlospeter.phoneuse.tr
 
 @Composable
 internal fun LockRecoveryScreen(resumes: Int) {
@@ -21,8 +22,8 @@ internal fun LockRecoveryScreen(resumes: Int) {
                 LockRecovery.Step.IDLE -> Note("Checks on this phone that locking is noticed and a waiting task resumes.")
                 LockRecovery.Step.WAITING_FOR_LOCK -> Note("Now lock your phone with the power button.", Warn)
                 LockRecovery.Step.WAITING_FOR_UNLOCK -> Note("Lock detected. Now unlock your phone.", Warn)
-                LockRecovery.Step.PASSED -> Note("Passed. ${test.detail}", Good)
-                LockRecovery.Step.FAILED -> Note("Failed. ${test.detail}", Warn)
+                LockRecovery.Step.PASSED -> Note(tr("Passed. %s", test.detail), Good)
+                LockRecovery.Step.FAILED -> Note(tr("Failed. %s", test.detail), Warn)
             }
             if (test.step == LockRecovery.Step.WAITING_FOR_LOCK || test.step == LockRecovery.Step.WAITING_FOR_UNLOCK) {
                 Secondary("Cancel test") { LockRecovery.cancel() }
@@ -30,6 +31,6 @@ internal fun LockRecoveryScreen(resumes: Int) {
                 Primary("Test Lock Recovery") { LockRecovery.start(context) }
             }
         }
-        Panel("Limitations") { LockRecovery.limitations.forEach { Note("•  $it") } }
+        Panel("Limitations") { LockRecovery.limitations.forEach { Note("•  ${tr(it)}") } }
     }
 }

@@ -1,5 +1,6 @@
 package dev.carlospeter.phoneuse
 
+import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -17,8 +18,11 @@ import android.content.ClipboardManager
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
+import dev.carlospeter.phoneuse.core.AdbCommands
+import dev.carlospeter.phoneuse.core.Decision
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
+import dev.carlospeter.phoneuse.core.Rules
 import dev.carlospeter.phoneuse.core.Sensitive
 import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
@@ -33,15 +37,27 @@ private val NEEDS_UNLOCK = setOf(
     "notification_action", "get_clipboard", "share_content"
 )
 
+private val ASSISTANTS = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
+    "com.openai.chatgpt", "com.anthropic.claude")
+
 /** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
 class DeviceTools(internal val context: Context, private val linux: Linux) {
     internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
 
     @Volatile internal var elements = emptyList<Element>()
+    @Volatile internal var virtualNodes = emptyList<VirtualScreen.Node>()
+    /** The app the client last saw or left in front; null when anything may be there. */
+    @Volatile internal var expectedApp: String? = null
     internal val app get() = context.applicationContext as App
 
     /** Screenshots are off until the owner allows them for the running session. */
-    internal fun screenshotsAllowed() = BridgeService.state.value.screenshots || app.config.fullControl
+    internal fun screenshotsAllowed() = app.config.screenshots || app.config.fullControl
+
+    internal fun screenChoice() = when (app.config.screenChoice) {
+        "virtual" -> "virtual display only"
+        "phone" -> "phone screen only"
+        else -> "you choose"
+    }
 
     internal fun hasService() = ScreenService.running.value != null
     internal fun paused() {
@@ -61,17 +77,26 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         return s
     }
 
-    internal fun front(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString() ?: ""
+    internal fun front(s: ScreenService) = s.root()?.packageName?.toString() ?: ""
 
-    /** [rule] and [title] name the kind of action, for "Always allow". */
-    internal fun ask(s: ScreenService?, what: String, rule: String, title: String) {
-        if (!app.config.askFirst || rule in app.config.alwaysAllowed) return
+    /** [rule] and [title] name the kind of action, for the owner's Allow, Ask and Never rules. */
+    internal fun ask(s: ScreenService?, what: String, rule: String, title: String, fallback: Decision = Decision.ASK) {
+        when (Rules.decide(app.config.rule(rule), app.config.askFirst, fallback)) {
+            Decision.ALLOW -> return
+            Decision.NEVER -> throw ToolException("never_allowed", "The owner never allows $title. Do not try another way; tell the user.")
+            Decision.ASK -> {}
+        }
         if (s == null) throw ToolException("accessibility_off", "This needs the owner's approval, which needs screen control")
         when (s.confirm(what, title)) {
             ScreenService.Answer.DENY -> throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
             ScreenService.Answer.ALWAYS -> {
-                app.config.alwaysAllow(rule, title)
+                app.config.setRule(rule, title, Decision.ALLOW)
                 app.config.log("Always allowed: $title")
+            }
+            ScreenService.Answer.NEVER -> {
+                app.config.setRule(rule, title, Decision.NEVER)
+                app.config.log("Never allowed: $title")
+                throw ToolException("never_allowed", "The owner never allows $title. Do not try another way; tell the user.")
             }
             ScreenService.Answer.ONCE -> {}
         }
@@ -113,7 +138,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     }.trim()
 
     internal fun readScreen(s: ScreenService): String {
-        val root = s.rootInActiveWindow ?: throw ToolException("no_window", "Android reports no readable window right now")
+        val root = s.root() ?: throw ToolException("no_window", "Android reports no readable window right now")
         val (w, h) = screenSize()
         val found = mutableListOf<Element>()
         val lines = StringBuilder()
@@ -143,7 +168,10 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         walk(root, 0)
         elements = found
         val pkg = root.packageName?.toString() ?: ""
-        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$lines"
+        expectedApp = pkg.ifEmpty { null }
+        val little = if (found.count { it.label.isNotBlank() } >= 3) "" else
+            "Little can be read here (a game, map, video or custom drawing). Use screenshot if it is allowed.\n"
+        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$little$lines"
     }
 
     internal fun element(id: Int): Element = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
@@ -165,7 +193,9 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
 
     internal fun done(s: ScreenService, text: String): Output {
         settle()
-        return Output("$text Front app: ${appName(front(s))}.")
+        val front = front(s)
+        expectedApp = front.ifEmpty { null }
+        return Output("$text Front app: ${appName(front)}.")
     }
 
     private fun tap(x: Int, y: Int, long: Boolean) {
@@ -205,6 +235,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
 
     internal fun launch(intent: Intent) {
         // An enabled accessibility service may start activities from the background.
+        expectedApp = null
         screen().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Thread.sleep(1200)
     }
@@ -214,7 +245,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     private val path = Param("path", Type.STRING, "File or folder in shared storage, such as Download/a.txt", required = true)
     private val to = Param("to", Type.STRING, "Destination path", required = true)
 
-    fun all(): List<Tool> = (basic() + more()).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
+    fun all(): List<Tool> = (basic() + more() + adbTools() + virtualTools()).map(::route).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
 
     private fun basic(): List<Tool> = listOf(
         Tool("device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
@@ -225,7 +256,9 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                     "Screen control: ${if (hasService()) "on" else "off"}. Screenshots: ${if (screenshotsAllowed()) "allowed" else "not allowed"}. " +
                     "Full control (files, apps, Linux): ${if (app.config.fullControl) "on" else "off"}. All files access: ${if (Storage.allowed(context)) "on" else "off"}. " +
                     "Installing apps: ${if (context.packageManager.canRequestPackageInstalls()) "allowed" else "not allowed"}. " +
-                    "Asks before risky actions: ${if (app.config.askFirst) "yes" else "no"}."
+                    "Asks before risky actions: ${if (app.config.askFirst) "yes" else "no"}. " +
+                    "Wireless debugging: ${adbStatus()}. Virtual display: ${app.virtual.unavailableReason() ?: "available"}. " +
+                    "Screen the owner allows: ${screenChoice()}"
             )
         },
         Tool("apps", "Apps that can be opened, as name and package.") {
@@ -243,9 +276,21 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val intent = context.packageManager.getLaunchIntentForPackage(match.second)
                 ?: throw ToolException("not_found", "${match.first} cannot be opened")
             // An enabled accessibility service may start activities from the background.
+            expectedApp = null
             s.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Thread.sleep(1200)
-            Output("Opened ${match.first}. Call get_screen to see it.")
+            if (front(s) != match.second) Thread.sleep(1500)
+            // An assistant that was answering (Gemini's overlay) can hold the front; leave it and ask once more.
+            if (front(s) != match.second) {
+                if (front(s) in ASSISTANTS) {
+                    s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    Thread.sleep(800)
+                }
+                s.startActivity(intent)
+                Thread.sleep(1500)
+            }
+            Output("Opened ${match.first}. " + (if (front(s) == match.second) "It is in front." else
+                "In front now: ${appName(front(s))}. If that is your chat app, use display=virtual.") + " Call get_screen to see it.")
         },
         Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.") {
             Output(readScreen(service()))
@@ -298,13 +343,15 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             timeoutSeconds = 30) { a ->
             val s = service()
             val node = a.int("element")?.let { element(it).node }
-                ?: s.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?: s.root()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                 ?: throw ToolException("no_field", "No text field is focused. Tap one first.")
             if (node.isPassword) throw ToolException("blocked", "Phone Use does not type into password fields")
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, a.string("text")) }
             if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw ToolException("failed", "The field did not accept text")
+            val reads = node.refresh() && !node.isShowingHintText && node.text?.toString() != a.string("text")
+            val result = if (reads) "Typed, but the field now reads \"${node.text?.toString().orEmpty().take(100)}\"." else "Typed."
             if (a.flag("submit")) submit(s, node, a.string("text"))
-            done(s, "Typed.")
+            done(s, result)
         },
         Tool("key", "Press a system key.",
             listOf(Param("key", Type.STRING, "Which key", required = true, choices = listOf("back", "home", "recents", "notifications"))),
@@ -334,6 +381,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
                 else -> Settings.ACTION_SETTINGS
             }
+            expectedApp = null
             s.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             done(s, "Opened.")
         },
@@ -353,9 +401,12 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             Thread.sleep(a.int("seconds")!!.coerceIn(1, 15) * 1000L)
             Output("Waited.")
         },
-        Tool("list_files", "List a folder. Needs full control.", listOf(Param("path", Type.STRING, "Folder, empty for the top"))) { a ->
+        Tool("list_files", "List a folder. Needs full control.", listOf(Param("path", Type.STRING, "Folder, empty for the top")), timeoutSeconds = 60) { a ->
             val folder = file(a.string("path"))
-            val items = folder.listFiles()?.sortedBy { it.name.lowercase() } ?: throw ToolException("failed", "Android does not allow listing that folder")
+            val items = folder.listFiles()?.sortedBy { it.name.lowercase() }
+            // Android hides other apps' folders from ordinary apps; the shell can list them, if the owner allows.
+            if (items == null && adbReady() && "/Android" in folder.path) return@Tool Output(adbRead(AdbCommands.Read.LIST, folder.path))
+            if (items == null) throw ToolException("failed", "Android does not allow listing that folder")
             Output(items.take(500).joinToString("\n", transform = ::describe).ifEmpty { "Empty." })
         },
         Tool("find_files", "Search a folder and its subfolders by name.",
@@ -438,6 +489,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 Param("background", Type.BOOLEAN, "Start and return a job number")),
             timeoutSeconds = 95, exclusive = false) { a ->
             full()
+            ask(ScreenService.running.value, "Run in Linux:\n${a.string("command").take(200)}", "linux", "Linux commands", Decision.ALLOW)
             if (a.flag("background")) Output("Started job ${linux.start(a.string("command"))}. Check it with action job.")
             else {
                 val (code, text) = linux.run(a.string("command"), (a.int("seconds") ?: 60).coerceIn(1, 90))

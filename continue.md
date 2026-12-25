@@ -1,9 +1,19 @@
-# Engineering handoff (2026-12-22)
+# Engineering handoff (2026-12-24)
 
 ## State
-- 2.3.0: approvals with Always allow, guides for Claude, ChatGPT and Gemini, when a new connector is needed, tutorials.
-- `legacy-backup` (ef3123b) holds the earlier app and must never be changed.
+- 2.4.0 on branch `feature/2.4`, to be published as `2.4.0-beta.1` (prerelease). No stable 2.4.0 without the owner's word.
+- `legacy-backup` (ef3123b) holds the earlier app and must never be changed. The Wireless debugging and virtual
+  display code in `app/.../adb/` was copied from it.
 - README design is the owner's; edit sections, do not rewrite it.
+
+## 2.4 decisions
+- One MCP tool, id `phone` (ids cannot contain spaces), title "Phone Use". New actions: `task_context`, `adb`,
+  `virtual_display`; `display=virtual` on screen actions (`Routing.kt`).
+- Rules are Allow, Ask or Never per kind of action (`Rules.kt`, `Config.kt`).
+- `run_sequence`: up to 30 steps, `delay_ms` per step, stops when another app comes to the front.
+- "Task finished" is spoken by default, announced on every `report`; idle fallback default is 60 s.
+- Screenshot permission is stored, not per session.
+- Updates are checked on each return to the foreground; release text is the GitHub release body only.
 
 ## Layout
 - `core/`: HTTP, OAuth, MCP (`Mcp.kt`), actions, lock waiting (`LockGate.kt`), task tracking. Tests: `./gradlew :core:check`.
@@ -12,14 +22,38 @@
 
 ## Tested
 See `result.txt` on each evidence branch for what passed on which Android version.
+2.4 (commit b735553): 107 core checks, lint and all emulator checks passed on Android 10, 14 and 15, including a real
+virtual display on 14 and 15, the update prompt and release text, timed sequences and the finished notification.
+Changed for 2.4: `core/` (Mcp, Tools, Tasks, Updates, Markdown, Rules, TaskContext, AdbCommands, tests), `app/`
+(adb/, VirtualScreen, Routing, AdbActions, UpdateCheck, Announcer, Config, ui/), `ci/e2e.py`.
+beta.2: on the owner's tablet beta.1 failed Test connection (port not announced, stale saved port). Fixed with a
+search of 127.0.0.1 and an exit-line read; the emulator test now pairs for real and starts the helper over it.
+beta.3: floating virtual-display window (`FloatingScreen`, accessibility overlay, hidden during phone gestures and
+screenshots), screen choice (AI / virtual only / phone only, `Routing.kt`), three tabs, grouped settings with search,
+Permissions page, themes, Arabic (`Arabic.kt`, English is the key; new UI text needs an entry). Passed on the
+emulators (commit 37ce03d); not on a device. Composio as a middle layer for ChatGPT was suggested to the owner, untested.
+beta.4: page back stack (`core/BackStack.kt`); Wireless debugging checklist and `wireless`/`composio` guides;
+permissions by level; `help` action, unknown or bad requests answered with help; port scan also on the phone's own
+IPv4 addresses (pairing and connect); `open_app` presses Home when an assistant holds the front; virtual `get_screen`
+waits, then attaches a screenshot when there are no controls. The owner saw Gemini fail on Duolingo on their device:
+neither the overlay fix nor the blind-app fallback is confirmed there.
+beta.4 published (2026-12-25) after all emulator checks passed on 29/34/35 (commit 24d64dc; the API 35 job needed two
+re-runs for unrelated emulator flakes: a dropped emulator, then a scroll with nothing to move). Not on a device.
+2.4.0 published as latest (2026-12-25) at the owner's request, then PR #1 merged to main. Adds floating window
+sizes, hide and show from the notification, and app switching on the virtual display. All emulator checks passed on
+29/34/35 (API 29 needed one re-run after a start-up crash of the test). Still not confirmed on a physical device by us.
+Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested
 A physical phone; a real Gemini session with the new actions; Claude or ChatGPT accounts; tunnel behaviour on internet loss; fingerprint or face unlock; Android 11-13 and 16; spoken alerts;
 updater install; restart after process death.
+Added in 2.4 and not tested anywhere but where the evidence says: pairing with Wireless debugging (the emulator test
+starts the helper through plain `adb shell` instead), the `adb` action over a real pairing, the virtual display on a
+physical phone, and whether the voice alert is audible.
 
 ## Differences from docs/SPEC.md
 - Approval is a label heuristic plus every press in system settings and installers; it does not cover Linux commands.
-- No start at boot, no named tunnel, no Arabic translation.
+- No start at boot, no named tunnel. Arabic covers the screens, not notifications, errors or tool results.
 
 ## Releasing
 Run the Build workflow with a version. A version with a suffix (`-beta.1`) is a prerelease and does not become Latest.

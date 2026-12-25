@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import dev.carlospeter.phoneuse.core.Decision
 import dev.carlospeter.phoneuse.core.Secrets
 import java.security.KeyStore
 import java.text.SimpleDateFormat
@@ -37,26 +38,55 @@ class Config(context: Context) {
 
     var introSeen by flag("introSeen")
     var sound by flag("sound", true)
-    var speech by flag("speech", false)
+    var speech by flag("speech", true)
+    /** Stays on across sessions until the owner switches it off. */
+    var screenshots by flag("screenshots")
     var checkUpdates by flag("checkUpdates", true)
+    /** Which screen the AI works on: "ai" (it chooses), "virtual" or "phone". */
+    var screenChoice by string("screenChoice", "ai")
+    /** A small window showing the virtual display on top of other apps while it is in use. */
+    var floatingWindow by flag("floatingWindow", true)
+    /** Which of the floating window's sizes the owner chose, smallest first. Only what the owner sees. */
+    var floatingSize by number("floatingSize", 1)
+    /** "system", "dark" or "light". */
+    var theme by string("theme", "system")
+    /** "system", "en" or "ar". */
+    var language by string("language", "system")
     var wantRunning by flag("wantRunning")
     var accessibilityWasOn by flag("accessibilityWasOn")
-    var idleSeconds by number("idleSeconds", 20)
+    var idleSeconds by number("idleSeconds", 60)
     /** Files, installing and the Linux system. Off until the owner switches it on. */
     var fullControl by flag("fullControl")
     var askFirst by flag("askFirst", true)
-    /** Kinds of risky action the owner chose "Always allow" for, as id and title. */
-    val alwaysAllowed: Map<String, String>
-        get() = prefs.getStringSet("always", emptySet())!!.associate { it.substringBefore('\t') to it.substringAfter('\t') }
+    /** Whether the AI may use Wireless debugging, on top of pairing. Off until the owner switches it on. */
+    var adbAccess by flag("adbAccess")
+
+    /** The owner's rules for kinds of action: id to decision and title. */
+    val rules: Map<String, Pair<Decision, String>>
+        get() {
+            // "Always allow" choices made before there were three states.
+            val older = prefs.getStringSet("always", emptySet())!!
+                .associate { it.substringBefore('\t') to (Decision.ALLOW to it.substringAfter('\t')) }
+            val saved = prefs.getStringSet("rules", emptySet())!!.mapNotNull {
+                val p = it.split('\t', limit = 3)
+                val decision = Decision.entries.firstOrNull { d -> d.name == p.getOrNull(1) } ?: return@mapNotNull null
+                p[0] to (decision to p.getOrElse(2) { p[0] })
+            }.toMap()
+            return older + saved
+        }
+
+    fun rule(id: String): Decision? = rules[id]?.first
+
+    /** A null [decision] forgets the rule, so the default applies again. */
+    @Synchronized
+    fun setRule(id: String, title: String, decision: Decision?) =
+        saveRules(if (decision == null) rules - id else rules + (id to (decision to title)))
 
     @Synchronized
-    fun alwaysAllow(id: String, title: String) = saveAllowed(alwaysAllowed + (id to title))
+    fun resetRules() = saveRules(emptyMap())
 
-    @Synchronized
-    fun askAgain(id: String?) = saveAllowed(if (id == null) emptyMap() else alwaysAllowed - id)
-
-    private fun saveAllowed(rules: Map<String, String>) =
-        prefs.edit().putStringSet("always", rules.map { "${it.key}\t${it.value}" }.toSet()).apply()
+    private fun saveRules(rules: Map<String, Pair<Decision, String>>) = prefs.edit().remove("always")
+        .putStringSet("rules", rules.map { "${it.key}\t${it.value.first.name}\t${it.value.second}" }.toSet()).apply()
 
     var oauthState by string("oauth", "{}")
     var taskHistory by string("tasks", "[]")

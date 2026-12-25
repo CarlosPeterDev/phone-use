@@ -29,6 +29,7 @@ private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
 @Suppress("UNCHECKED_CAST")
 fun main() {
+    features(::check)
     var saved: String? = null
     val store = object : Store {
         override fun load() = saved
@@ -116,7 +117,7 @@ fun main() {
     check(rpc("tools/list", extra = mapOf("Mcp-Session-Id" to "gone")).status == 404, "unknown session")
 
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo","text":"hi"}}""", extra = session).body.contains("\"text\":\"hi\""), "call")
-    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo"}}""").body.contains("-32602"), "missing argument")
+    check(rpc("tools/call", """{"name":"phone","arguments":{"action":"echo"}}""").body.contains("bad_arguments"), "missing argument")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"boom"}}""").body.contains("accessibility_off"), "typed error")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"slow"}}""").body.contains("timeout"), "tool timeout")
     check(rpc("tools/call", """{"name":"phone","arguments":{"action":"hidden"}}""").body.contains("not_available"), "switched-off action")
@@ -130,7 +131,7 @@ fun main() {
     Thread.sleep(1800)
     check(announced.size == 2 && announced[1].status == "finished" && !announced[1].reported, "idle fallback")
     tracker.report("completed", "late")
-    check(announced.size == 2 && tracker.history().last().status == "completed", "a late success is recorded quietly")
+    check(announced.size == 3 && announced[2].reported && tracker.history().last().status == "completed", "a late report is still announced")
     check(TaskTracker.decode(TaskTracker.encode(tracker.history())) == tracker.history(), "log round trip")
 
     var limited = false
@@ -143,7 +144,8 @@ fun main() {
     check(Updates.parse("""{"tag_name":"v2.1.0","assets":[{"name":"a.apk","browser_download_url":"https://github.com/o/r/releases/download/v2.1.0/a.apk"}]}""", "o/r", "2.0.0") != null, "update found")
     fun release(tag: String, body: String) = """{"tag_name":"$tag","body":"$body","assets":[{"name":"a.apk","browser_download_url":"https://github.com/o/r/releases/download/$tag/a.apk"}]}"""
     val two = Updates.parseList("[" + release("v2.1.0", "Fixed:\\n- one") + "," + release("v2.2.0", "What's new:\\n- two") + "]", "o/r", "2.0.0")
-    check(two?.tag == "v2.2.0" && two.notes == "v2.2.0\nWhat's new:\n•  two\n\nv2.1.0\nFixed:\n•  one", "notes of every skipped version")
+    check(two?.tag == "v2.2.0" && two.notes == "What's new:\n- two", "the description is kept exactly")
+    check(two?.skipped == listOf(ReleaseNotes("v2.1.0", "Fixed:\n- one")), "skipped releases keep their own notes")
     check(Updates.parse("""{"tag_name":"v2.1.0","prerelease":true,"assets":[]}""", "o/r", "2.0.0") == null, "prerelease ignored")
     check(!Updates.mayInstall("a", "a", setOf("11"), setOf("22")), "other signer refused")
 
@@ -160,11 +162,12 @@ private fun lockChecks(store: Store, password: String) {
     var asked = false
     val gate = LockGate({ locked }, { asked = it }, { System.currentTimeMillis() + now }, pollMs = 20)
     val ran = mutableListOf<String>()
+    var inFront = "one.app"
     fun act(name: String) = Tool(name, name, listOf(Param("text", Type.STRING, "t"))) { ran += "$name ${it.string("text")}".trim(); Output("ok") }
         .also { it.needsUnlock = true }
     val tracker = TaskTracker({ 1 }, {}, holding = { gate.pending().isNotEmpty() })
     val mcp = Mcp(listOf(act("tap"), act("type")), OAuth(store, { password }), tracker, { null }, { null }, "t",
-        localToken = { "t" }, gate = gate)
+        localToken = { "t" }, gate = gate, front = { inFront })
     fun rpc(method: String, params: String, id: Boolean = true) = mcp.handle(
         Request("POST", "/mcp", emptyMap(), mapOf("authorization" to "Bearer t"),
             """{"jsonrpc":"2.0",${if (id) "\"id\":1," else ""}"method":"$method","params":$params}""".toByteArray())
@@ -215,6 +218,21 @@ private fun lockChecks(store: Store, password: String) {
     ran.clear()
     check(phone("""{"action":"run_sequence","steps":[{"action":"tap"},{"action":"nope"}]}""").contains("Step 2") && ran.isEmpty(), "steps are checked first")
     check(phone("""{"action":"run_sequence","steps":[{"action":"run_sequence","steps":[]}]}""").contains("cannot be part"), "no nesting")
+    ran.clear()
+    val began = System.currentTimeMillis()
+    phone("""{"action":"run_sequence","steps":[{"action":"tap","delay_ms":600},{"action":"tap"}]}""")
+    check(ran.size == 2 && System.currentTimeMillis() - began >= 600, "each step's delay is waited")
+    ran.clear()
+    check(phone("""{"action":"run_sequence","steps":[{"action":"tap","delay_ms":60000},{"action":"tap"}]}""").contains("delay_ms") && ran.isEmpty(),
+        "a long delay is refused before anything runs")
+    val changer = Thread { Thread.sleep(250); inFront = "other.app" }.apply { start() }
+    check(phone("""{"action":"run_sequence","steps":[{"action":"tap","delay_ms":700},{"action":"tap"}]}""").contains("screen_changed") && ran.size == 1,
+        "a sequence stops when another app comes to the front")
+    changer.join()
+    check(rpc("tools/list", "{}").contains("delay_ms"), "the step delay is discoverable")
     val schema = (Json.obj(rpc("tools/list", "{}"))["result"] as Map<String, Any?>).toString()
     check(schema.contains("steps") && schema.contains("wait_for_unlock") && schema.contains("items"), "new actions are discoverable")
+    check(phone("""{"action":"help"}""").contains("run_sequence") && phone("""{"action":"help","topic":"report"}""").contains("summary"), "help lists and explains")
+    check(phone("""{"action":"click"}""").contains("Unknown action: click") && phone("{}").contains("How to work"), "not understood returns the help")
+    check(phone("""{"action":"report"}""").contains("bad_arguments") && phone("""{"action":"report"}""").contains("summary"), "bad arguments explain the action")
 }

@@ -1,0 +1,55 @@
+package dev.carlospeter.phoneuse.core
+
+/**
+ * The only things PhoneUse can ask of a shell over Android debugging. Each builds one fixed command from
+ * checked arguments; there is no way to pass a command through.
+ */
+object AdbCommands {
+    enum class Read { LIST, FOLDER_SIZES, STAT, FREE_SPACE, PACKAGES, PACKAGE_INFO }
+    enum class Change { MAKE_FOLDER, COPY, MOVE, DELETE }
+
+    private val packageName = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    private const val SHARED = "/sdcard"
+
+    fun path(value: String, allowTop: Boolean = false): String {
+        val p = value.replace(Regex("^/storage/emulated/0(?=/|$)"), SHARED).trimEnd('/')
+        require(p == SHARED && allowTop || p.startsWith("$SHARED/")) { "Only shared storage (/sdcard/…) is allowed." }
+        require(p.length <= 1000 && p.none { it.isISOControl() }) { "That path has characters that are not allowed." }
+        require(p.split('/').none { it == "." || it == ".." } && "//" !in p) { "Paths cannot contain . or .." }
+        return p
+    }
+
+    /** The app whose folder under Android/data, obb or media this is, or null. */
+    fun appOf(path: String): String? =
+        Regex("^$SHARED/Android/(?:data|obb|media)/([^/]+)", RegexOption.IGNORE_CASE).find(path(path, true))?.groupValues?.get(1)
+
+    private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+
+    fun read(what: Read, target: String): String = when (what) {
+        Read.LIST -> "ls -lA ${quote(path(target, true))}"
+        Read.FOLDER_SIZES -> "du -k -d 1 ${quote(path(target, true))}"
+        Read.STAT -> "stat -c '%n|%s bytes|%y' ${quote(path(target, true))}"
+        Read.FREE_SPACE -> "df -h /data $SHARED"
+        Read.PACKAGES -> "pm list packages -3"
+        Read.PACKAGE_INFO -> {
+            require(packageName.matches(target)) { "That is not a package name." }
+            "dumpsys package ${quote(target)} | grep -E 'versionName|versionCode|firstInstallTime|lastUpdateTime|dataDir|DEBUGGABLE|targetSdk'"
+        }
+    }
+
+    fun change(action: Change, from: String, to: String): String {
+        val source = path(from)
+        // The standard folders at the top of storage are never changed as a whole.
+        require(action == Change.MAKE_FOLDER || source.removePrefix("$SHARED/").let { '/' in it && !Regex("(?i)Android(/(data|obb|media)(/[^/]+)?)?").matches(it) }) {
+            "A top-level or app folder cannot be changed as a whole."
+        }
+        return when (action) {
+            Change.MAKE_FOLDER -> "mkdir ${quote(source)}"
+            // No -f and no -r: nothing is overwritten and no folder tree is removed.
+            Change.COPY -> path(to).let { "[ ! -e ${quote(it)} ] && cp ${quote(source)} ${quote(it)} && cmp ${quote(source)} ${quote(it)}" }
+            Change.MOVE -> path(to).let { "[ ! -e ${quote(it)} ] && mv -n ${quote(source)} ${quote(it)} && [ -e ${quote(it)} ] && [ ! -e ${quote(source)} ]" }
+            Change.DELETE -> "[ -f ${quote(source)} ] && rm ${quote(source)} && [ ! -e ${quote(source)} ]"
+        }
+    }
+}
+

@@ -74,12 +74,12 @@ class TaskTracker(
         val task = active()
         when {
             task != null -> finish(task, status, summary, reported = true)
-            // The report came after the idle timer had already announced the end: correct the record, and
-            // speak again only if the news is different.
+            // The report came after the idle timer had already announced the end: correct the record and
+            // announce again, because the timer only guessed and this is the client saying so.
             last != null && !last.reported && clock() - last.ended < 120_000 -> {
                 tasks[tasks.lastIndex] = last.copy(status = status, summary = summary.take(300), reported = true)
                 changed(history())
-                if (status != "completed") announce(tasks.last())
+                announce(tasks.last())
             }
             else -> {
                 tasks.add(Task(clock(), clock()))

@@ -2,6 +2,8 @@
 through MCP, then does the same handshake through a real Quick Tunnel. Writes out/result.txt."""
 import base64, hashlib, json, os, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
+from xml.etree import ElementTree
+
 PKG = "dev.carlospeter.phoneuse.dev"
 SERVICE = PKG + "/dev.carlospeter.phoneuse.ScreenService"
 PASSWORD = "emulator-test-password"
@@ -421,6 +423,314 @@ def locking(mcp):
     adb("shell", "locksettings", "clear", "--old", "1234")
 
 
+def new_features(mcp):
+    """Change reports, the task plan, Never rules, and honest answers when Wireless debugging is absent."""
+    tool = json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"][0]
+    check(tool["title"] == "Phone Use", "the tool is called Phone Use", tool["title"])
+    mcp.call("press_key", key="home")
+    # Start Settings at its first page, which always has something to scroll.
+    adb("shell", "am", "force-stop", "com.android.settings")
+    adb("shell", "am", "force-stop", "com.google.android.settings.intelligence")
+    text = has(mcp, "open_app says what is in front", "open_app", "front", app="Settings")
+    time.sleep(2)
+    mcp.call("get_screen")
+    has(mcp, "an action reports the change", "scroll", "The screen changed", direction="down")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    has(mcp, "a touch on a changed screen is stopped", "tap", "screen_changed", error=True, x=500, y=500)
+    mcp.call("press_key", key="home")
+    mcp.call("open_app", app="Settings")
+    time.sleep(2)
+    began = time.time()
+    has(mcp, "timed steps run in order", "run_sequence", "Step 2 scroll", steps=[
+        {"action": "scroll", "direction": "down", "delay_ms": 1500}, {"action": "scroll", "direction": "up"}])
+    check(time.time() - began >= 1.5, "the step delay is waited", time.time() - began)
+    has(mcp, "a bad delay is refused", "run_sequence", "delay_ms", error=True,
+        steps=[{"action": "scroll", "direction": "down", "delay_ms": 999999}])
+    has(mcp, "the AI can say the task is finished", "report", "owner has been told", status="completed", summary="Tried the steps")
+    time.sleep(2)
+    check("Task finished" in adb("shell", "dumpsys", "notification", "--noredact"), "the finished notification is posted")
+    has(mcp, "task plan is saved", "task_context", "Goal: Try the plan", goal="Try the plan", remaining="one; two")
+    has(mcp, "task plan is remembered", "get_task_status", "Remaining: one; two")
+    send("--es rule delete:NEVER")
+    time.sleep(1)
+    mcp.call("write_file", path="Download/pu/keep.txt", content="x")
+    has(mcp, "Never stops an action without asking", "delete", "never_allowed", error=True, path="Download/pu/keep.txt")
+    send("--es rule delete:none")
+    has(mcp, "help lists the actions", "help", "run_sequence")
+    has(mcp, "an unknown action returns the help", "click", "How to work", error=True)
+    has(mcp, "adb reports why not", "adb", "not allowed by the owner" if API >= 30 else "Android 11", op="status")
+    has(mcp, "virtual display reports why not", "virtual_display", "Wireless debugging" if API >= 31 else "Android 12", op="status")
+    if API >= 31:
+        mcp.call("press_key", key="home")
+        time.sleep(2)
+        virtual_display(mcp)
+    mcp.call("press_key", key="home")
+
+
+def virtual_display(mcp):
+    """The real helper, started as shell the way the paired connection starts it."""
+    send("--es adb yes --es ask no --es screenshots yes")
+    adb("logcat", "-c")
+    send("--es helper yes")
+    time.sleep(2)
+    command = re.findall(r"helper=(CLASSPATH=.*?echo started)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+    check(bool(command), "helper command is ready")
+    if not command:
+        return
+    adb("shell", command[-1])
+    time.sleep(5)
+    has(mcp, "open an app on the virtual display", "open_app", "Virtual display", app="Settings", display="virtual")
+    time.sleep(4)
+    has(mcp, "read the virtual display", "get_screen", ".settings", display="virtual")
+    err, text, image = mcp.call("screenshot", display="virtual")
+    check(not err and bool(image), "screenshot of the virtual display", text[:80])
+    if image:
+        open("out/screenshots/virtual.jpg", "wb").write(base64.b64decode(image))
+    has(mcp, "scroll the virtual display", "scroll", "Scrolled", direction="down", display="virtual")
+    floating_window(mcp)
+    has(mcp, "the phone's own screen stayed where it was", "get_foreground_app", "launcher")
+    screen_choice(mcp)
+    shot("virtual-viewer", "virtual")
+    has(mcp, "close the virtual display", "virtual_display", "Closed", op="close")
+    send("--es adb no --es ask yes")
+
+
+def window():
+    adb("logcat", "-c")
+    send("--es float yes")
+    value = logged("float", 15)
+    return None if value in ("", "none") else [int(n) for n in value.split(",")]
+
+
+def floating_window(mcp):
+    """The owner sees the virtual display over other apps, can close that window, and the AI carries on."""
+    time.sleep(2)
+    found = window()
+    check(bool(found) and found[2] > 100 and found[3] > 100, "the floating window is up while the AI uses the virtual display", str(found))
+    if not found:
+        return
+    shot("floating-window", wait=1)
+    err, text, _ = mcp.call("get_screen")
+    check(not err and "AI screen" not in text, "the window is not mistaken for the phone's screen", text[:80].replace("\n", " "))
+    # A swipe right through the window, meant for the phone behind it.
+    x, y = found[0] + found[2] // 2, found[1] + found[3] // 2
+    width, height = [int(n) for n in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]]
+    has(mcp, "a phone touch passes where the window is", "swipe", x1=x * 1000 // width, y1=y * 1000 // height, x2=x * 1000 // width, y2=200)
+    check(bool(window()), "the window returns after the touch")
+    mcp.call("press_key", key="home")
+    # Bigger is the last button under the picture, smaller the one before it.
+    density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+
+    def button(box, eighths):
+        adb("shell", "input", "tap", str(box[0] + box[2] * eighths // 8), str(box[1] + box[3] - int(22 * density)))
+        time.sleep(2)
+        return window() or box
+
+    found = window() or found
+    bigger = button(found, 7)
+    check(bigger[2] > found[2], "the owner can make the floating window bigger", f"{found[2]} to {bigger[2]}")
+    shot("floating-window-bigger", wait=1)
+    found = button(bigger, 5)
+    check(found[2] < bigger[2], "and smaller again", f"{bigger[2]} to {found[2]}")
+    has(mcp, "a second app opens on the virtual display", "open_app", "Open on this screen", app="Clock", display="virtual")
+    time.sleep(3)
+    has(mcp, "both apps are listed", "virtual_display", "com.android.settings", op="apps")
+    has(mcp, "switching back to the first app", "open_app", "Opened Settings", app="Settings", display="virtual")
+    has(mcp, "which is then in front", "virtual_display", "Open on this screen: Settings", op="apps")
+    # The close button is at the right end of the window's title bar.
+    adb("shell", "input", "tap", str(found[0] + found[2] - int(24 * density)), str(found[1] + int(20 * density)))
+    time.sleep(2)
+    check(window() is None, "the owner can close the floating window")
+    has(mcp, "the AI carries on after the window is closed", "scroll", "Scrolled", direction="up", display="virtual")
+    check("Show AI screen" in adb("shell", "dumpsys", "notification", "--noredact"), "the notification offers to show the window again")
+
+
+def screen_choice(mcp):
+    send("--es choice virtual")
+    time.sleep(1)
+    has(mcp, "virtual only: get_screen goes to the virtual display", "get_screen", "Virtual display")
+    has(mcp, "virtual only: a phone-screen action is refused", "double_tap", "owner_virtual_only", error=True, x=500, y=500)
+    send("--es choice phone")
+    time.sleep(1)
+    has(mcp, "phone only: the virtual display is refused", "get_screen", "owner_phone_only", error=True, display="virtual")
+    send("--es choice ai")
+
+
+def navigation():
+    """Back returns to the page the owner came from, not to the top of the tab."""
+    def seen(text):
+        return any(t.startswith(text) for t, _, _ in texts())
+
+    def back():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(4)
+
+    def keyboard():
+        return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+
+    check_step(tap_text("Settings", scrolls=1, exact=True), "the Settings tab opens")
+    check(not keyboard(), "Settings opens without the keyboard")
+    check_step(tap_text("Permissions", exact=True), "Settings opens Permissions")
+    shot("permissions-levels", wait=1)
+    shot("permissions-opened", wait=1)
+    print("on screen:", [t for t, _, _ in texts()][:20])
+    if API >= 31 and check_step(tap_text("Set up", exact=True), "Wireless debugging can be set up from Permissions"):
+        shot("wireless-steps", wait=1)
+        back()
+        check(seen("Allow") or seen("Set up") or seen("Recommended"), "Back from Wireless debugging returns to Permissions")
+    back()
+    check(seen("Search settings"), "Back from Permissions returns to Settings")
+    check(not keyboard(), "returning to Settings does not open the keyboard")
+
+
+def looks():
+    """Settings search, then the light theme and Arabic for a person to look at."""
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "settings")
+    time.sleep(3)
+    check(tap_text("Search settings", scrolls=1), "the settings search field is there")
+    adb("shell", "input", "text", "theme")
+    time.sleep(2)
+    seen = [t for t, _, _ in texts()]
+    check("Look and language" in seen and "Approvals" not in seen, "settings search narrows the list", str(seen[:12]))
+    shot("settings-search", wait=1)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    adb("shell", "am", "force-stop", PKG)
+    for name, extra in (("light", "--es theme light --es language en"), ("arabic", "--es theme dark --es language ar")):
+        adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+        time.sleep(4)
+        send(extra)
+        time.sleep(1)
+        for screen in ("home", "settings", "ai", "permissions", "connect", "help"):
+            shot(name + "-" + screen, screen, 3)
+    send("--es theme system --es language system")
+
+
+def update_screens():
+    body = ("## What's New\n\nA **bold** step with a [link](https://github.com/CarlosPeterDev/phone-use).\n\n"
+            "![Home](https://raw.githubusercontent.com/CarlosPeterDev/phone-use/main/app/src/main/res/drawable-nodpi/tut_home.png)\n\n"
+            "## Bug Fixes\n- one\n  - nested\n\n```\ncode block\n```")
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(6)
+    send("--es release " + base64.b64encode(body.encode()).decode())
+    shot("update-prompt", wait=4)
+    shot("whats-new", "updates", 6)
+
+
+def texts():
+    """What uiautomator sees, as (text, x, y)."""
+    for attempt in range(3):
+        # Remove the last dump first, so a failed one is never mistaken for the screen as it is now.
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        said = adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        xml = adb("shell", "cat", "/sdcard/ui.xml")
+        if xml.startswith("<?xml"):
+            break
+        print("dump failed:", said.strip())
+        time.sleep(2)
+    found = []
+    for node in ElementTree.fromstring(xml).iter("node") if xml.startswith("<?xml") else []:
+        b = [int(n) for n in re.findall(r"\d+", node.get("bounds", ""))]
+        if node.get("text"):
+            found.append((node.get("text"), (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    return found
+
+
+def tap_text(wanted, scrolls=12, exact=False):
+    for _ in range(scrolls):
+        seen = texts()
+        for text, x, y in seen:
+            if text.lower() == wanted.lower() or (not exact and text.lower().startswith(wanted.lower())):
+                adb("shell", "input", "tap", str(x), str(y))
+                time.sleep(3)
+                return True
+        adb("shell", "input", "swipe", "500", "1600", "500", "700", "400")
+        time.sleep(1)
+    print("not found:", wanted, [t for t, _, _ in seen][:30])
+    return False
+
+
+def logged(key, wait=60):
+    for _ in range(wait):
+        found = re.findall(key + r"=(.*)", adb("logcat", "-d", "-s", "PhoneUseTest:I"))
+        if found:
+            return found[-1].strip()
+        time.sleep(1)
+    return ""
+
+
+def allow_network():
+    """Android asks once per Wi-Fi network before Wireless debugging stays on."""
+    if any(t == "Allow" for t, _, _ in texts()):
+        tap_text("Always allow on this network", scrolls=1, exact=True)
+        tap_text("Allow", scrolls=1, exact=True)
+
+
+def pairing():
+    """Pairs with Android's real Wireless debugging and connects, as the owner's phone would."""
+    adb("shell", "settings", "put", "global", "development_settings_enabled", "1")
+    adb("shell", "settings", "put", "global", "adb_wifi_enabled", "1")
+    time.sleep(3)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    adb("shell", "am", "force-stop", "com.android.settings")
+    for _ in range(3):
+        print(adb("shell", "am", "start", "-W", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS").strip())
+        time.sleep(5)
+        allow_network()
+        if any("developer options" in t.lower() for t, _, _ in texts()):
+            break
+    tap_text("Wireless debugging")
+    allow_network()
+    if not any(t.startswith("Pair device") for t, _, _ in texts()):
+        # Off until confirmed for this network.
+        tap_text("Use wireless debugging", scrolls=1)
+        allow_network()
+    shot("wireless-debugging")
+    if not check_step(tap_text("Pair device with pairing code", scrolls=4), "the pairing code dialog opens"):
+        return
+    seen = [t for t, _, _ in texts()]
+    code = next((t for t in seen if re.fullmatch(r"\d{6}", t)), None)
+    port = next((int(t.rsplit(":", 1)[1]) for t in seen if re.fullmatch(r"[\d.]+:\d+", t)), 0)
+    if not check_step(bool(code), "a pairing code is shown " + str(seen[:12])):
+        return
+    adb("logcat", "-c")
+    send(f"--es pair {code}")  # No port given: the app has to find it, as with the notification.
+    paired = logged("paired")
+    check(paired == "true", "pairing with the code, port found by the app", paired)
+    if paired != "true":
+        send(f"--es pair {code} --ei pairport {port}")
+        time.sleep(10)
+        check(logged("paired") == "true", "pairing with the port given", logged("paired"))
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(3)
+    print("tls port property:", adb("shell", "getprop", "service.adb.tls.port").strip())
+    open_port = adb("shell", "getprop", "service.adb.tls.port").strip()
+    send("--es scan yes")
+    scanned = logged("scan", 90)
+    check(not open_port or open_port in scanned.split(","), "the port search finds Android's debugging port", f"{open_port} in {scanned}")
+    send("--es adbtest yes")
+    result = logged("adbtest")
+    check(result.startswith("Connected"), "Test connection", result)
+    reply = logged("adbshell")
+    check(reply == "2000", "a command runs as shell", reply)
+    send("--es connect yes")
+    started = logged("connect", 90)
+    check(started == "helper running", "the helper starts over the paired connection", started)
+    print(adb("logcat", "-d", "-s", "PhoneUseAdb:*"))
+
+
+def check_step(ok, name):
+    check(ok, name)
+    return ok
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
@@ -434,6 +744,11 @@ def main():
     if API == 34:
         tutorial_pictures()
     shot("intro", "home", 8)
+    # A slow emulator's launcher can stop responding at first boot and cover the app.
+    if any(t == "Wait" for t, _, _ in texts()):
+        tap_text("Wait", scrolls=1, exact=True)
+    check_step(tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True), "the intro can be stepped through")
+    shot("intro-permissions", wait=1)
     send("--es onboarded yes --es password " + PASSWORD)
     time.sleep(3)
     adb("shell", "am", "force-stop", PKG)
@@ -503,15 +818,18 @@ def main():
     always_allow(mcp)
     full_control(mcp, apk)
     more_actions(mcp)
+    new_features(mcp)
     locking(mcp)
     mcp.call("device_info")
-    time.sleep(26)
+    time.sleep(66)  # The idle fallback waits 60 seconds by default.
     check("no more calls" in adb("logcat", "-d", "-s", "PhoneUse:I"), "idle fallback announces the end")
     shot("activity", "activity")
     shot("connect", "connect", 5)
-    shot("settings", "settings")
+    for screen in ("settings", "ai", "permissions", "finish", "password", "look", "updates"):
+        shot(screen, screen)
     shot("help", "help")
-    shot("tutorials", "tutorials")
+    shot("adb", "adb")
+    shot("rules", "rules")
     shot("guide-gemini", "guide:gemini")
     shot("guide-address", "guide:address")
     shot("guide-claude", "guide:claude")
@@ -540,6 +858,12 @@ def main():
     send("--es session stop")
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
+    navigation()
+    looks()
+    update_screens()
+    # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.
+    if API >= 35:
+        pairing()
 
 
 try:

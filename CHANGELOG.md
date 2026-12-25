@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.4.0
+
+What's new:
+- The tool is now called "Phone Use". It reports whether the screen changed, keeps the plan of a longer task, and stops a touch aimed at a screen that changed under it.
+- Optional Wireless debugging: a virtual display the AI can work on while you use your phone, and fixed file and app queries.
+- Several taps and swipes in one step, each with its own wait, for easy and known controls.
+- Approvals can be set to Allow, Ask or Never for each kind of action.
+- A floating window shows the virtual screen over your other apps while the AI uses it, even with Phone Use closed. Watch it, touch it, or close the window while the AI carries on.
+- You can use the virtual screen yourself: open apps on it, touch it and type.
+- Choose whether the AI picks the screen, works only on the virtual one, or only on yours.
+- A simpler layout with three tabs, grouped settings with search, and one Permissions page.
+- Dark, light or follow-the-phone theme, and the app's screens in Arabic.
+- Help & Guides is in Settings.
+- The floating window has bigger and smaller buttons (only your view changes, not what the AI sees) and remembers the size. Hide it and the AI keeps working; the notification brings it back.
+- Several apps on the virtual screen: the AI is told what is open and switches between them, and your window has an Apps button.
+- Wireless debugging is a four-step checklist with a picture guide, and shows the phone's own address.
+- Home has a Recommended permissions button; the intro and the Permissions page say why each one is needed.
+- A "help" action for the AI, returned also when a request is not understood.
+- A guide for using ChatGPT through Composio (not yet tested).
+- Update checks each time the app is opened; What's New shows the full release description with pictures.
+
+Fixed:
+- "Task finished" is now spoken: the voice alert is on unless you switch it off, is said again when the AI reports the end, and has a "Hear it now" test.
+- The screenshot permission stays on until you switch it off, instead of ending with the session.
+- Wireless debugging connects when Android does not announce its port: the app finds it on the phone.
+- Back returns to the page you came from.
+- Pairing and connecting also try every port at the phone's own address when the usual way fails.
+- Opening an app closes an assistant overlay that keeps the screen.
+- A virtual screen with no readable controls now returns a picture and says to tap by position.
+- "Another action is still running" waits longer before giving up.
+- Commands sent over Wireless debugging no longer hang until they time out.
+- If the virtual display's helper cannot start, the message now says why.
+
 ## 2.3.1
 
 What's new:

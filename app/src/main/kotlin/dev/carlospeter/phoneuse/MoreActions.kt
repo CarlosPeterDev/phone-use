@@ -71,7 +71,7 @@ private fun path(points: List<Pair<Float, Float>>) = Path().apply {
 
 private fun DeviceTools.field(id: Int?): AccessibilityNodeInfo {
     val node = id?.let { element(it).node }
-        ?: service().rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        ?: service().root()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         ?: throw ToolException("no_field", "No text field is focused. Tap one first.")
     if (node.isPassword) throw ToolException("blocked", "Phone Use does not touch password fields")
     return node
@@ -113,7 +113,7 @@ private fun DeviceTools.match(query: String): String? {
 
 private fun DeviceTools.foreground(): String {
     repeat(8) {
-        service().rootInActiveWindow?.packageName?.toString()?.let { return it }
+        service().root()?.packageName?.toString()?.let { return it }
         Thread.sleep(250)
     }
     throw ToolException("no_window", "Android reports no readable window right now")
@@ -424,6 +424,9 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             line(context.packageManager.canRequestPackageInstalls(), "install_app", "request_access access=install_apps"),
             line(PhoneNotifications.allowed(context), "get_notifications, notification_action", "request_access access=notification_access"),
             line(Settings.System.canWrite(context), "brightness_control level", "request_access access=write_settings"),
+            line(adbReady(), "adb", "Wireless debugging is ${adbStatus()}"),
+            line(app.virtual.unavailableReason() == null, "display=virtual", app.virtual.unavailableReason().orEmpty()),
+            "Screen the owner allows: ${screenChoice()}",
             "Never possible: unlocking the phone, reading passwords, other apps' private data without root."
         ).joinToString("\n"))
     },

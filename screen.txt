@@ -1,0 +1,36 @@
+App: Settings (com.android.settings)
+Coordinates are 0-1000.
+[1] ViewGroup "Search settings" at 500,70 clickable
+[2] TextView "Search settings" at 324,69
+[3] ImageView "" at 902,70 clickable
+[4] ScrollView "" at 500,512 scrollable
+[5] MaterialCardView "Add another email account Set up your personal or work email" at 500,175 clickable
+[6] TextView "Add another email account" at 500,175
+[7] TextView "Set up your personal or work email" at 500,198
+[8] LinearLayout "Network & internet Wi‑Fi, mobile, data usage, and hotspot" at 500,285 clickable
+[9] TextView "Network & internet" at 334,274
+[10] TextView "Wi‑Fi, mobile, data usage, and hotspot" at 461,296
+[11] LinearLayout "Connected devices Bluetooth" at 500,365 clickable
+[12] TextView "Connected devices" at 337,354
+[13] TextView "Bluetooth" at 248,376
+[14] LinearLayout "Apps & notifications Recent apps, default apps" at 500,445 clickable
+[15] TextView "Apps & notifications" at 348,434
+[16] TextView "Recent apps, default apps" at 371,456
+[17] LinearLayout "Battery 100%" at 500,525 clickable
+[18] TextView "Battery" at 236,514
+[19] TextView "100%" at 216,536
+[20] LinearLayout "Display Wallpaper, sleep, font size" at 500,605 clickable
+[21] TextView "Display" at 237,594
+[22] TextView "Wallpaper, sleep, font size" at 371,616
+[23] LinearLayout "Sound Volume, vibration, Do Not Disturb" at 500,685 clickable
+[24] TextView "Sound" at 229,674
+[25] TextView "Volume, vibration, Do Not Disturb" at 424,696
+[26] LinearLayout "Storage 63% used - 5.87 GB free" at 500,765 clickable
+[27] TextView "Storage" at 241,754
+[28] TextView "63% used - 5.87 GB free" at 355,776
+[29] LinearLayout "Privacy Permissions, account activity, personal data" at 500,845 clickable
+[30] TextView "Privacy" at 237,834
+[31] TextView "Permissions, account activity, personal data" at 506,856
+[32] LinearLayout "Location On - 3 apps have access to location" at 500,925 clickable
+[33] TextView "Location" at 250,914
+[34] TextView "On - 3 apps have access to location" at 442,936

@@ -1,0 +1,125 @@
+PASS  Android API 29
+PASS  the intro can be stepped through
+PASS  accessibility service connects
+PASS  session starts 8765
+PASS  quick tunnel gives an address https://becoming-flexible-commission-missile.trycloudflare.com
+PASS  unauthenticated request is challenged
+PASS  discovery
+PASS  dynamic registration 201
+PASS  password consent redirects 302
+PASS  token exchange 200
+PASS  initialize 200
+PASS  a single tool ['phone']
+PASS  cannot read Phone Use's own screen blocked: Phone Use's own screens cannot be read or controlle
+PASS  open_app Opened Settings. It is in front. Call get_screen to see it.
+PASS  get_screen reads Settings App: Settings (com.android.settings) Coordinates are 0-1000. [1] ViewGroup "Sear
+PASS  swipe
+PASS  screenshot refused without consent
+PASS  screenshot says it needs Android 11 unsupported: Screenshots need Android 11 or later
+PASS  press_key home
+PASS  report_task_status
+PASS  completion notification posted
+PASS  an unanswered request is denied denied: The owner did not allow this. Do not retry it; ask t
+PASS  Allow button is on screen
+PASS  Allow lets the press through Pressed "Network & internet Wi‑Fi, mobile, data usage, and h
+PASS  Always allow button is on screen
+PASS  Always allow lets the press through Pressed "Network & internet Wi‑Fi, mobile, data usage, and h
+PASS  the next press does not ask Pressed "Network & internet Wi‑Fi, mobile, data usage, and h
+PASS  Linux is off until full control is on full_control_off: The owner has to switch on Full control in
+PASS  write a file
+PASS  move into a new folder
+PASS  read it back
+PASS  list
+PASS  cannot leave shared storage
+PASS  Linux runs and sees phone storage exit code 0 3.25.1 x86_64 hello
+PASS  Linux cannot see the app's private files exit code 1 ls: /data/data/dev.carlospeter.phoneuse.dev/shared_prefs: No such fi
+PASS  Linux installs a program and runs it exit code 0 42
+PASS  a Linux script controls the phone exit code 0 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Google Android SDK b
+PASS  background job Started job 1. Check it with action job.
+PASS  stop the job Job 1 ended.
+PASS  the installer opens after Allow The installer is open. Call get_screen and press Install.
+PASS  double_tap Double tapped. Front app: Pixel Launcher. No change is visible in the interface; check bef
+PASS  long_press Held. Front app: Pixel Launcher. The screen changed.
+PASS  drag_drop Dragged. Front app: Pixel Launcher. The screen changed.
+PASS  draw_path Drawn. Front app: Pixel Launcher. No change is visible in the interface; check before repe
+PASS  multi_touch Moved 2 fingers. Front app: Pixel Launcher. No change is visible in the interface; check b
+PASS  scroll Scrolled down. Front app: Pixel Launcher. The screen changed.
+PASS  scroll Scrolled up. Front app: Pixel Launcher. No change is visible in the interface; check befor
+PASS  wait_for_app Settings is in front.
+PASS  get_foreground_app Settings (com.android.settings)
+PASS  get_element_details label: Search settings class: android.view.ViewGroup id: com.android.settings:id/search_ac
+PASS  a text field to type in
+PASS  type Typed. Front app: Settings Suggestions. The screen changed.
+PASS  append_text Added. Front app: Settings Suggestions. The screen changed.
+PASS  appended text is on screen The text is on screen.
+PASS  select_text Selected characters 0 to 7. Front app: Settings Suggestions.
+PASS  wait_for_element Found element [2] "battery" at 470,60.
+PASS  clear_text Cleared. Front app: Settings Suggestions. The screen changed.
+PASS  waiting for absent text times out timeout: Timed out waiting for the text
+PASS  wait_for_screen_change
+PASS  app_info Settings (com.android.settings), version 10, enabled: true. Granted: REQUEST_NETWORK_SCORE
+PASS  open_app_settings Opened the settings of Settings.
+PASS  open_notification_shade Opened. Front app: System UI.
+PASS  open_quick_settings Opened. Front app: System UI.
+PASS  volume_control media volume is 40%.
+PASS  volume keys Volume up.
+PASS  brightness needs permission not_allowed: Use action request_access with access=write_settings.
+PASS  brightness_control Brightness is 49%.
+PASS  get_device_state locked: false secure lock set: false screen on: true battery: 100%, charging: true network
+PASS  get_capabilities Android 10 (API 29) on  screen control, gestures, lock_device OFF screenshot — needs Andro
+PASS  get_task_status Task: running, 78 actions. Phone locked: no. Held until unlock: nothing.
+PASS  share_content The share screen is open. Call get_screen to finish.
+PASS  get_clipboard answers or says why not unsupported: Android did not give the clipboard: it is empty, or Phone Use is not the app
+PASS  notifications need access first no_notification_access: Use action request_access with access=notification_access.
+PASS  get_notifications 1. Shell: E2E title — Your code is [code hidden] 2. Android System: USB debugging connecte
+PASS  one-time codes are hidden
+PASS  notification_action dismiss Done.
+PASS  the notification is gone
+PASS  run_sequence Step 1 press_key: Pressed home. Front app: Pixel Launcher. The screen changed. Step 2 get_
+PASS  the tool is called Phone Use Phone Use
+PASS  open_app says what is in front Opened Settings. It is in front. Call get_screen to see it.
+PASS  an action reports the change Scrolled down. Front app: Settings. The screen changed.
+PASS  a touch on a changed screen is stopped screen_changed: Pixel Launcher is in front, not Settings. The owner may be using the phone
+PASS  timed steps run in order Step 1 scroll: Scrolled down. Front app: Settings. The screen changed. Step 2 scroll: Scro
+PASS  the step delay is waited 3.7561042308807373
+PASS  a bad delay is refused bad_arguments: Step 1: delay_ms must be 0 to 10000
+PASS  the AI can say the task is finished The owner has been told.
+PASS  the finished notification is posted
+PASS  task plan is saved Goal: Try the plan Remaining: one; two
+PASS  task plan is remembered Task: completed, 97 actions. Tried the steps Goal: Try the plan Remaining: one; two Phone
+PASS  Never stops an action without asking never_allowed: The owner never allows deleting files and folders. Do not try another way;
+PASS  help lists the actions Phone Use controls the owner's Android phone. Send {"action": "<name>", ...arguments}. How
+PASS  an unknown action returns the help bad_request: Unknown action: click  Phone Use controls the owner's Android phone. Send {"a
+PASS  adb reports why not Wireless debugging: not supported before Android 11.
+PASS  virtual display reports why not The virtual display needs Android 12 or later.
+PASS  lock_device Locked. Only the owner can unlock it.
+PASS  lock detected locked: true secure lock set: true screen on: false battery: 100%, charging: true network:
+PASS  screen actions are held while locked device_locked: Only the owner can unlock the phone, on Android's own lock screen; never tr
+PASS  work is held Task: running, 8 actions. Goal: Try the plan Remaining: one; two Phone locked: yes. Held u
+PASS  unlock_device only asks user_action_required: pending. The owner was asked to unlock with Android's own lock scree
+PASS  unlock notification posted
+PASS  wait_for_unlock times out timeout: The phone is still locked. The held work is kept for up to 10 minutes. Call wait_
+PASS  still waiting while locked
+PASS  the held action resumes after unlock The phone is unlocked. Resumed the held work: Step 1 open_app: Opened Settings. It is in f
+PASS  the resumed action really ran Settings (com.android.settings)
+PASS  cancellation cancelled: The wait was cancelled and the held work was dropped. Ask the owner before tryi
+PASS  cancelled work is dropped Task: running, 12 actions. Goal: Try the plan Remaining: one; two Phone locked: yes. Held
+PASS  Test Lock Recovery passes PASSED
+PASS  idle fallback announces the end
+PASS  public address answers /health through Cloudflare
+PASS  unauthenticated request is challenged
+PASS  discovery
+PASS  dynamic registration 201
+PASS  password consent redirects 302
+PASS  token exchange 200
+PASS  initialize 200
+PASS  tool call through the tunnel Google Android SDK built for x86_64, Android 10, battery 100%, screen 1080x2400.
+PASS  the app's own check reached its public address
+PASS  session stops
+PASS  the Settings tab opens
+PASS  Settings opens without the keyboard
+PASS  Settings opens Permissions
+PASS  Back from Permissions returns to Settings
+PASS  returning to Settings does not open the keyboard
+PASS  the settings search field is there
+PASS  settings search narrows the list ['Settings', 'theme', 'Search settings', '✕', 'Look and language', 'Theme and language', '›', 'Theme', 'Look and language', '›', 'Phone Use 2.4.0-dev · open source (MIT)', 'Home']

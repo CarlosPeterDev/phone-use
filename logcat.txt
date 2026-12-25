@@ -1,0 +1,12 @@
+--------- beginning of main
+--------- beginning of system
+I/PhoneUse( 7456): Lock recovery test: lock detected
+I/PhoneUse( 7456): Lock recovery test: PASSED Lock detected, unlock detected after 8s, and the held test task resumed.
+D/PhoneUseTunnel( 7456): 2026-12-25T17:26:12Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:60270->[::1]:53: read: connection refused"
+I/PhoneUse( 7456): cloudflared: Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:60270->[::1]:53: read: connection refused"
+I/PhoneUse( 7456): Task finished (no more calls)
+I/PhoneUse( 7456): Refused a request without a valid token
+I/PhoneUse( 7456): A client named "E2E" registered
+I/PhoneUse( 7456): "E2E" was approved with the password
+I/PhoneUse( 7456): e2e connected
+I/PhoneUse( 7456): Stopped by the owner

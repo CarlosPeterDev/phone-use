@@ -545,8 +545,14 @@ def navigation():
         time.sleep(2)
 
     adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "settings")
-    time.sleep(3)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(4)
+
+    def keyboard():
+        return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+
+    check_step(tap_text("Settings", scrolls=1, exact=True), "the Settings tab opens")
+    check(not keyboard(), "Settings opens without the keyboard")
     check_step(tap_text("Permissions", exact=True), "Settings opens Permissions")
     shot("permissions-levels", wait=1)
     shot("permissions-opened", wait=1)
@@ -557,6 +563,7 @@ def navigation():
         check(seen("Allow") or seen("Set up") or seen("Recommended"), "Back from Wireless debugging returns to Permissions")
     back()
     check(seen("Search settings"), "Back from Permissions returns to Settings")
+    check(not keyboard(), "returning to Settings does not open the keyboard")
 
 
 def looks():

@@ -1,0 +1,29 @@
+App: Settings (com.android.settings)
+Coordinates are 0-1000.
+[1] ScrollView "" at 500,513 scrollable
+[2] ImageView "Profile picture, double tap to open Google Account" at 883,140 clickable
+[3] TextView "Settings" at 217,193
+[4] ViewGroup "Search settings" at 500,274 clickable
+[5] TextView "Search settings" at 348,274
+[6] ScrollView "" at 500,647 scrollable
+[7] LinearLayout "Network & internet Mobile, Wi‑Fi, hotspot" at 500,368 clickable
+[8] TextView "Network & internet" at 376,357
+[9] TextView "Mobile, Wi‑Fi, hotspot" at 337,383
+[10] LinearLayout "Connected devices Bluetooth, pairing" at 500,465 clickable
+[11] TextView "Connected devices" at 381,454
+[12] TextView "Bluetooth, pairing" at 307,479
+[13] LinearLayout "Apps Assistant, recent apps, default apps" at 500,561 clickable
+[14] TextView "Apps" at 231,550
+[15] TextView "Assistant, recent apps, default apps" at 445,575
+[16] LinearLayout "Notifications Notification history, conversations" at 500,657 clickable
+[17] TextView "Notifications" at 313,646
+[18] TextView "Notification history, conversations" at 432,672
+[19] LinearLayout "Battery 100%" at 500,753 clickable
+[20] TextView "Battery" at 252,742
+[21] TextView "100%" at 216,768
+[22] LinearLayout "Storage 39% used - 4.89 GB free" at 500,850 clickable
+[23] TextView "Storage" at 259,839
+[24] TextView "39% used - 4.89 GB free" at 355,864
+[25] LinearLayout "Sound & vibration Volume, haptics, Do Not Disturb" at 500,935 clickable
+[26] TextView "Sound & vibration" at 365,935
+[27] TextView "Volume, haptics, Do Not Disturb" at 414,960

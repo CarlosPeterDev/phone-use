@@ -10,8 +10,11 @@ Let the AI app you already use operate your Android phone through one MCP tool �
 
 <p>
   <a href="https://github.com/CarlosPeterDev/phone-use/releases/latest"><img src="https://img.shields.io/github/v/release/CarlosPeterDev/phone-use?display_name=tag&style=for-the-badge&logo=android&logoColor=white&label=LATEST" alt="Latest release"></a>
+  <a href="https://github.com/CarlosPeterDev/phone-use/stargazers"><img src="https://img.shields.io/github/stars/CarlosPeterDev/phone-use?style=for-the-badge&logo=github&label=STARS" alt="GitHub stars"></a>
+  <a href="https://github.com/CarlosPeterDev/phone-use/network/members"><img src="https://img.shields.io/github/forks/CarlosPeterDev/phone-use?style=for-the-badge&logo=git&label=FORKS" alt="GitHub forks"></a>
+  <img src="https://img.shields.io/github/downloads/CarlosPeterDev/phone-use/total?style=for-the-badge&logo=android&label=RELEASE%20DOWNLOADS" alt="Release downloads">
   <img src="https://img.shields.io/badge/ANDROID-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10 and newer">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-6478FF?style=for-the-badge" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/CarlosPeterDev/phone-use?style=for-the-badge" alt="MIT licence"></a>
 </p>
 
 <p>⭐ <strong>If you like Phone Use, please consider giving this repository a star!</strong></p>
@@ -26,9 +29,50 @@ Let the AI app you already use operate your Android phone through one MCP tool �
   <a href="#security--privacy">Security</a>
 </p>
 
-<sub>Free and open source · Runs on your phone · No computer, Termux, domain, API key or Phone Use subscription required</sub>
+<sub>Free and open source · Android-first · Your device, your permissions, your control</sub>
 
 </div>
+
+---
+
+## Project overview
+
+**Phone Use** is an open-source Android device-control bridge that lets compatible AI clients interact with your own phone through the Model Context Protocol (MCP). It is not a chatbot or an AI model: your chosen AI handles the reasoning, while Phone Use exposes carefully permissioned device actions and keeps session controls on the device.
+
+| At a glance | Details |
+|:--|:--|
+| **Project** | Android device-control bridge and MCP server |
+| **Platform** | Android phones and tablets (Android 10+) |
+| **AI connection** | Compatible MCP clients |
+| **Interaction** | Screen understanding, touch, typing, apps and optional advanced capabilities |
+| **Safety controls** | Permission checks, configurable Allow / Ask / Never rules, activity log, Pause and Stop |
+| **License** | MIT |
+
+### How it works
+
+```mermaid
+flowchart TD
+    A["Your AI client"] -->|"MCP request"| B["Authenticated Phone Use session"]
+    B --> C{"Permission and action policy"}
+    C -->|"Allowed"| D["Android control layer"]
+    C -->|"Needs approval"| E["On-device approval"]
+    E --> D
+    D --> F["Accessibility and supported Android APIs"]
+    D --> G["Optional virtual display via Wireless debugging"]
+    F --> H["Action result and updated screen state"]
+    G --> H
+    H --> A
+```
+
+### Highlights in v2.4.0
+
+- **Virtual-screen workflow:** optionally let the AI work on a separate virtual screen while you continue using your phone.
+- **Floating window:** watch or interact with the virtual screen while the AI is working.
+- **Action policies:** configure action categories as Allow, Ask or Never.
+- **More reliable interaction:** screen-change awareness, multi-action steps and clearer task completion.
+- **Bilingual interface:** English and Arabic app screens.
+
+[Read the full v2.4.0 release notes](https://github.com/CarlosPeterDev/phone-use/releases/tag/v2.4.0).
 
 ---
 
@@ -278,11 +322,29 @@ python3 ci/fetch-linux.py
 | Third-party licences | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) |
 | Issues & feedback | [GitHub Issues](https://github.com/CarlosPeterDev/phone-use/issues) |
 
-## Contributing
+## Featured project: Nexus Vision OS
 
-Bug reports and pull requests are welcome, especially reports from real devices. Server logic lives in `core/` and Android code lives in `app/`. Please do not add anything that widens access without a control the device owner can see.
+[**Nexus Vision OS**](https://github.com/CarlosPeterDev/Vision-OS) is an experimental spatial-computing environment for Android. It transforms a compatible Android phone into a flexible workspace with resizable floating windows, immersive virtual places, hand-gesture interaction, voice commands and built-in productivity apps. Optional support for opening installed Android apps in separate windows is experimental and depends on device compatibility and Android's authorized debugging capabilities.
 
-MIT licence. Bundled programs and their licences: [THIRD_PARTY](docs/THIRD_PARTY.md).
+| Nexus Vision OS | Project details |
+|:--|:--|
+| **Focus** | Spatial computing and immersive Android interfaces |
+| **Interaction** | Hand tracking, voice, touch, mouse and keyboard |
+| **Workspace** | Resizable windows, taskbar, saved spaces and virtual environments |
+| **Platform** | Android; some advanced features require newer Android versions and compatible hardware |
+| **Status** | Experimental and actively developed |
+| **Repository** | [CarlosPeterDev/Vision-OS](https://github.com/CarlosPeterDev/Vision-OS) |
+
+<a href="https://github.com/CarlosPeterDev/Vision-OS"><img src="https://img.shields.io/badge/Explore-Nexus%20Vision%20OS-7c3aed?style=for-the-badge&logo=android&logoColor=white" alt="Explore Nexus Vision OS"></a>
+<a href="https://github.com/CarlosPeterDev/Vision-OS/releases/latest"><img src="https://img.shields.io/badge/Download-Vision%20OS-0891b2?style=for-the-badge&logo=github" alt="Download Nexus Vision OS"></a>
+
+## About the developer
+
+I'm **Carlos Peter**, an independent software developer interested in building useful software, Android experiences and AI-powered tools. I enjoy turning ambitious ideas into real, open-source projects and sharing the work so other developers can explore, test and improve it.
+
+- **GitHub:** [@CarlosPeterDev](https://github.com/CarlosPeterDev)
+- **Featured work:** [Phone Use](https://github.com/CarlosPeterDev/phone-use) · [Nexus Vision OS](https://github.com/CarlosPeterDev/Vision-OS)
+- **Open to:** bug reports, thoughtful feedback and community contributions.
 
 ---
 
@@ -290,5 +352,6 @@ MIT licence. Bundled programs and their licences: [THIRD_PARTY](docs/THIRD_PARTY
 
 Made with care by [Carlos Peter](https://github.com/CarlosPeterDev).
 
+⭐ If Phone Use is useful to you, consider starring the repository.
 
 </div>

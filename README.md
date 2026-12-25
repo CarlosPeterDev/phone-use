@@ -49,6 +49,7 @@ Phone Use turns your Android device into a remote tool for the AI assistant you 
 
 - **One MCP tool:** your AI interacts through a single `phone` tool.
 - **Real device interaction:** read screens, tap, swipe, type and open apps.
+- **Optional virtual screen:** with Wireless debugging (Android 12+), the AI works on a second screen while you use your phone. Watch it in a floating window you can resize or hide.
 - **Optional full control:** work with files, install apps through Android's own screens and use a bundled Alpine Linux environment.
 - **On-device control:** start, pause or stop a session from your phone.
 - **Open source:** MIT licensed, with builds published through GitHub Actions.
@@ -170,7 +171,7 @@ When a task ends, Phone Use can send a notification with sound and optionally sp
 - You can review and revoke saved **Always allow** rules in Settings.
 - **Pause** and **Stop** are available from the app or its notification.
 - Actions are recorded in the on-device activity log.
-- Screenshots require your permission for each session, unless full control is enabled.
+- Screenshots are off until you allow them, and stay allowed until you switch them off.
 
 ## More screens
 

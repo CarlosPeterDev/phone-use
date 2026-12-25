@@ -1,0 +1,9 @@
+PASS  Android API 34
+FAIL  the intro can be stepped through
+PASS  accessibility service connects
+PASS  session starts 8765
+PASS  quick tunnel gives an address https://newspaper-studied-pulling-selective.trycloudflare.com
+PASS  unauthenticated request is challenged
+PASS  discovery
+PASS  dynamic registration 201
+FAIL  test script AttributeError("'NoneType' object has no attribute 'group'")

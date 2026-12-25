@@ -549,6 +549,8 @@ def navigation():
     time.sleep(3)
     check_step(tap_text("Permissions", exact=True), "Settings opens Permissions")
     shot("permissions-levels", wait=1)
+    shot("permissions-opened", wait=1)
+    print("on screen:", [t for t, _, _ in texts()][:20])
     if API >= 31 and check_step(tap_text("Set up", exact=True), "Wireless debugging can be set up from Permissions"):
         shot("wireless-steps", wait=1)
         back()
@@ -594,9 +596,16 @@ def update_screens():
 
 def texts():
     """What uiautomator sees, as (text, x, y)."""
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    for attempt in range(3):
+        # Remove the last dump first, so a failed one is never mistaken for the screen as it is now.
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        said = adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        xml = adb("shell", "cat", "/sdcard/ui.xml")
+        if xml.startswith("<?xml"):
+            break
+        print("dump failed:", said.strip())
+        time.sleep(2)
     found = []
-    xml = adb("shell", "cat", "/sdcard/ui.xml")
     for node in ElementTree.fromstring(xml).iter("node") if xml.startswith("<?xml") else []:
         b = [int(n) for n in re.findall(r"\d+", node.get("bounds", ""))]
         if node.get("text"):
@@ -706,6 +715,9 @@ def main():
     if API == 34:
         tutorial_pictures()
     shot("intro", "home", 8)
+    # A slow emulator's launcher can stop responding at first boot and cover the app.
+    if any(t == "Wait" for t, _, _ in texts()):
+        tap_text("Wait", scrolls=1, exact=True)
     check_step(tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True), "the intro can be stepped through")
     shot("intro-permissions", wait=1)
     send("--es onboarded yes --es password " + PASSWORD)

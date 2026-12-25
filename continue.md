@@ -37,6 +37,8 @@ permissions by level; `help` action, unknown or bad requests answered with help;
 IPv4 addresses (pairing and connect); `open_app` presses Home when an assistant holds the front; virtual `get_screen`
 waits, then attaches a screenshot when there are no controls. The owner saw Gemini fail on Duolingo on their device:
 neither the overlay fix nor the blind-app fallback is confirmed there.
+beta.4 published (2026-12-25) after all emulator checks passed on 29/34/35 (commit 24d64dc; the API 35 job needed two
+re-runs for unrelated emulator flakes: a dropped emulator, then a scroll with nothing to move). Not on a device.
 Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested

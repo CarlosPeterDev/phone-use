@@ -132,7 +132,8 @@ class DisplayService(private val context: Context, private val ownPackage: Strin
             runCatching {
                 context.getSystemService(ActivityManager::class.java).getRunningTasks(40)
                     .filter { it.javaClass.getField("displayId").getInt(it) == displayId }
-                    .mapNotNull { it.topActivity?.packageName }.distinct()
+                    // The app that was opened, not whichever other app's page it is showing now.
+                    .mapNotNull { (it.baseActivity ?: it.topActivity)?.packageName }.distinct()
                     .filterNot { isProtected(it, ownPackage) }.joinToString("\n")
             }.getOrDefault("")
         }

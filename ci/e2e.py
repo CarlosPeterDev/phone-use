@@ -428,6 +428,9 @@ def new_features(mcp):
     tool = json.loads(mcp.raw("tools/list", {})[2])["result"]["tools"][0]
     check(tool["title"] == "Phone Use", "the tool is called Phone Use", tool["title"])
     mcp.call("press_key", key="home")
+    # Start Settings at its first page, which always has something to scroll.
+    adb("shell", "am", "force-stop", "com.android.settings")
+    adb("shell", "am", "force-stop", "com.google.android.settings.intelligence")
     text = has(mcp, "open_app says what is in front", "open_app", "front", app="Settings")
     time.sleep(2)
     mcp.call("get_screen")
@@ -533,7 +536,8 @@ def floating_window(mcp):
     has(mcp, "a second app opens on the virtual display", "open_app", "Open on this screen", app="Clock", display="virtual")
     time.sleep(3)
     has(mcp, "both apps are listed", "virtual_display", "com.android.settings", op="apps")
-    has(mcp, "switching back to the first app", "open_app", "front app: Settings", app="Settings", display="virtual")
+    has(mcp, "switching back to the first app", "open_app", "Opened Settings", app="Settings", display="virtual")
+    has(mcp, "which is then in front", "virtual_display", "Open on this screen: Settings", op="apps")
     # The close button is at the right end of the window's title bar.
     adb("shell", "input", "tap", str(found[0] + found[2] - int(24 * density)), str(found[1] + int(20 * density)))
     time.sleep(2)

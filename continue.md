@@ -39,6 +39,9 @@ waits, then attaches a screenshot when there are no controls. The owner saw Gemi
 neither the overlay fix nor the blind-app fallback is confirmed there.
 beta.4 published (2026-12-25) after all emulator checks passed on 29/34/35 (commit 24d64dc; the API 35 job needed two
 re-runs for unrelated emulator flakes: a dropped emulator, then a scroll with nothing to move). Not on a device.
+2.4.0 published as latest (2026-12-25) at the owner's request, then PR #1 merged to main. Adds floating window
+sizes, hide and show from the notification, and app switching on the virtual display. All emulator checks passed on
+29/34/35 (API 29 needed one re-run after a start-up crash of the test). Still not confirmed on a physical device by us.
 Remaining: confirm beta.2 on the owner's device (helper start failed there once, cause unknown); merge PR 1 and publish stable 2.4.0 when the owner says so.
 
 ## Not tested

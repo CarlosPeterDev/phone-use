@@ -1023,5 +1023,16 @@ object Arabic {
             "تمنح الذكاء الاصطناعي شاشة ثانية افتراضية، فتواصل استخدام هاتفك أثناء عمله. يوقفها أندرويد بعد إعادة التشغيل أو تغيير شبكة Wi-Fi (وفي بعض الهواتف بعد مدة). فعّل التصحيح اللاسلكي عند الحاجة، فالإقران محفوظ."
     )
 
-    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() }
+    private fun part7() = mapOf(
+        "Hidden. The AI keeps working. Bring it back from the notification." to
+            "أُخفيت. يواصل الذكاء الاصطناعي عمله. أعدها من الإشعار.",
+        "Hide window" to
+            "إخفاء النافذة",
+        "Next app" to
+            "التطبيق التالي",
+        "Show AI screen" to
+            "إظهار شاشة الذكاء الاصطناعي"
+    )
+
+    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() }
 }

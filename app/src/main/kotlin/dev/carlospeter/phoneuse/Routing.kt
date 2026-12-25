@@ -141,7 +141,8 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                 ?: apps.firstOrNull { it.first.contains(wanted, true) }
                 ?: throw ToolException("not_found", "No app called $wanted")
             screen.launch(match.second)
-            done("Opened ${match.first}. If it was open on the phone, it may have moved.")
+            val opened = done("Opened ${match.first}. If it was open on the phone, it may have moved.")
+            Output(opened.text + openApps())
         }
         "get_screen" -> {
             val pkg = screen.front()
@@ -165,7 +166,7 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                 else -> "\nThis app shows no controls to read. Ask the owner to switch on \"Allow screenshots\", then use screenshot " +
                     "with display=virtual and tap with x and y (0-1000)."
             }
-            Output("Virtual display. App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n" + lines.joinToString("\n") + advice, image = picture)
+            Output("Virtual display. App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n" + lines.joinToString("\n") + advice + openApps(), image = picture)
         }
         "screenshot" -> {
             if (!screenshotsAllowed()) throw ToolException("screenshots_not_allowed", "Ask the owner to switch on \"Allow screenshots\" on the Phone Use home screen")
@@ -213,6 +214,10 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
             done("Typed. The clipboard was used and cleared.")
         }
         else -> {
+            // There is no launcher or app switcher on this screen, so these answer with what can be switched to.
+            if (a.string("key") == "home" || a.string("key") == "recents") {
+                return Output("This screen has no launcher." + openApps().ifEmpty { "\nOpen any app with open_app and display=virtual." })
+            }
             when (a.string("key")) {
                 "back" -> screen.press(KeyEvent.KEYCODE_BACK)
                 "enter" -> {
@@ -220,21 +225,31 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                     ask(ScreenService.running.value, "Press enter in ${appName(pkg)} (virtual display)", "submit:$pkg", "submitting text in ${appName(pkg)}")
                     screen.press(KeyEvent.KEYCODE_ENTER)
                 }
-                else -> throw ToolException("unsupported", "A virtual display has only back and enter")
+                else -> throw ToolException("unsupported", "A virtual display has back, enter, home and recents")
             }
             done("Pressed ${a.string("key")}.")
         }
     }
 }
 
+/** What can be switched to on the virtual display, for the client; empty when nothing is open. */
+private fun DeviceTools.openApps(): String {
+    val open = app.virtual.apps().filter { it != context.packageName }
+    if (open.isEmpty()) return ""
+    return "\nOpen on this screen: " + open.joinToString { "${appName(it)} ($it)" } +
+        ". Switch with open_app and display=virtual; it returns where you left it."
+}
+
 /** Opening and closing the second screen. */
 internal fun DeviceTools.virtualTools(): List<Tool> = listOf(
-    Tool("virtual_display", "The second screen: status says whether it can be used, close removes it. " +
+    Tool("virtual_display", "The second screen: status says whether it can be used, apps lists what is open on it, close removes it. " +
         "Use display=virtual on open_app, get_screen, screenshot, tap, swipe, scroll, type and press_key to work there.",
-        listOf(Param("op", Type.STRING, "What to do", required = true, choices = listOf("status", "close"))), timeoutSeconds = 30) { a ->
+        listOf(Param("op", Type.STRING, "What to do", required = true, choices = listOf("status", "apps", "close"))), timeoutSeconds = 30) { a ->
         if (a.string("op") == "close") {
             app.virtual.close()
             Output("Closed.")
+        } else if (a.string("op") == "apps") {
+            Output(if (app.virtual.open) openApps().trim().ifEmpty { "Nothing is open on it." } else "It is not open.")
         } else {
             val why = app.virtual.unavailableReason()
             Output(why ?: "Available; ${if (app.virtual.open) "open now" else "not open"}.")

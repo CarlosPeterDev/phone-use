@@ -16,7 +16,12 @@ import androidx.core.app.ServiceCompat
 import dev.carlospeter.phoneuse.core.HttpServer
 import dev.carlospeter.phoneuse.core.Mcp
 import dev.carlospeter.phoneuse.core.Secrets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.thread
 
@@ -51,6 +56,11 @@ class BridgeService : Service() {
             app.config.wantRunning = false
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == SHOW_SCREEN && server != null) {
+            app.virtual.windowHidden.value = false
+            FloatingScreen.shown.value++
+            return START_STICKY
         }
         if (!app.config.wantRunning) {
             stopSelf()
@@ -101,6 +111,10 @@ class BridgeService : Service() {
         state.value = Session(running = true, port = port, since = System.currentTimeMillis())
         config.log("Session started on 127.0.0.1:$port")
         watchNetwork()
+        // The notification offers to bring the floating window back while it is hidden.
+        screenWatch = CoroutineScope(Dispatchers.Main).apply {
+            launch { combine(app.virtual.live, app.virtual.windowHidden) { live, hidden -> live && hidden }.collect { refresh() } }
+        }
         if (useTunnel) {
             tunnel = Tunnel(this, port, config::log, ::address) { problem ->
                 state.update { it.copy(problem = problem) }
@@ -156,13 +170,15 @@ class BridgeService : Service() {
         network = callback
     }
 
+    private var screenWatch: CoroutineScope? = null
+
     private fun refresh() {
         if (state.value.running) getSystemService(NotificationManager::class.java).notify(1, notification())
     }
 
     private fun notification(): Notification {
         val s = state.value
-        return Notification.Builder(this, App.SESSION)
+        val builder = Notification.Builder(this, App.SESSION)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Phone Use session is running")
             .setContentText(s.url ?: s.problem ?: "Getting an address…")
@@ -172,10 +188,18 @@ class BridgeService : Service() {
                 Notification.Action.Builder(null, "Stop", PendingIntent.getService(
                     this, 1, Intent(this, BridgeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE
                 )).build()
-            ).build()
+            )
+        if (app.virtual.live.value && app.virtual.windowHidden.value && app.config.floatingWindow) builder.addAction(
+            Notification.Action.Builder(null, tr("Show AI screen"), PendingIntent.getService(
+                this, 6, Intent(this, BridgeService::class.java).setAction(SHOW_SCREEN), PendingIntent.FLAG_IMMUTABLE
+            )).build()
+        )
+        return builder.build()
     }
 
+
     override fun onDestroy() {
+        screenWatch?.cancel()
         checker = null
         tunnel?.stop()
         server?.stop()
@@ -198,6 +222,7 @@ class BridgeService : Service() {
 
     companion object {
         private const val STOP = "stop"
+        private const val SHOW_SCREEN = "show_screen"
         val state = MutableStateFlow(Session())
 
         fun start(context: Context, tunnel: Boolean = true) {

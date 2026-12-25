@@ -46,6 +46,8 @@ class Config(context: Context) {
     var screenChoice by string("screenChoice", "ai")
     /** A small window showing the virtual display on top of other apps while it is in use. */
     var floatingWindow by flag("floatingWindow", true)
+    /** Which of the floating window's sizes the owner chose, smallest first. Only what the owner sees. */
+    var floatingSize by number("floatingSize", 1)
     /** "system", "dark" or "light". */
     var theme by string("theme", "system")
     /** "system", "en" or "ar". */

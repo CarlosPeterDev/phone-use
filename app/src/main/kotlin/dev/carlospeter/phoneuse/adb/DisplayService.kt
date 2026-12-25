@@ -123,6 +123,21 @@ class DisplayService(private val context: Context, private val ownPackage: Strin
         return asShell { frontPackage(displayId) ?: "" }
     }
 
+    @Suppress("DEPRECATION")
+    @Synchronized
+    override fun apps(displayId: Int): String {
+        checkCaller()
+        owned(displayId)
+        return asShell {
+            runCatching {
+                context.getSystemService(ActivityManager::class.java).getRunningTasks(40)
+                    .filter { it.javaClass.getField("displayId").getInt(it) == displayId }
+                    .mapNotNull { it.topActivity?.packageName }.distinct()
+                    .filterNot { isProtected(it, ownPackage) }.joinToString("\n")
+            }.getOrDefault("")
+        }
+    }
+
     override fun launch(displayId: Int, packageName: String): String {
         checkCaller()
         synchronized(this) { owned(displayId) }

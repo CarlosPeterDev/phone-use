@@ -516,12 +516,30 @@ def floating_window(mcp):
     has(mcp, "a phone touch passes where the window is", "swipe", x1=x * 1000 // width, y1=y * 1000 // height, x2=x * 1000 // width, y2=200)
     check(bool(window()), "the window returns after the touch")
     mcp.call("press_key", key="home")
-    # The close button is at the right end of the window's title bar.
+    # Bigger is the last button under the picture, smaller the one before it.
     density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+
+    def button(box, eighths):
+        adb("shell", "input", "tap", str(box[0] + box[2] * eighths // 8), str(box[1] + box[3] - int(22 * density)))
+        time.sleep(2)
+        return window() or box
+
+    found = window() or found
+    bigger = button(found, 7)
+    check(bigger[2] > found[2], "the owner can make the floating window bigger", f"{found[2]} to {bigger[2]}")
+    shot("floating-window-bigger", wait=1)
+    found = button(bigger, 5)
+    check(found[2] < bigger[2], "and smaller again", f"{bigger[2]} to {found[2]}")
+    has(mcp, "a second app opens on the virtual display", "open_app", "Open on this screen", app="Clock", display="virtual")
+    time.sleep(3)
+    has(mcp, "both apps are listed", "virtual_display", "com.android.settings", op="apps")
+    has(mcp, "switching back to the first app", "open_app", "front app: Settings", app="Settings", display="virtual")
+    # The close button is at the right end of the window's title bar.
     adb("shell", "input", "tap", str(found[0] + found[2] - int(24 * density)), str(found[1] + int(20 * density)))
     time.sleep(2)
     check(window() is None, "the owner can close the floating window")
     has(mcp, "the AI carries on after the window is closed", "scroll", "Scrolled", direction="up", display="virtual")
+    check("Show AI screen" in adb("shell", "dumpsys", "notification", "--noredact"), "the notification offers to show the window again")
 
 
 def screen_choice(mcp):

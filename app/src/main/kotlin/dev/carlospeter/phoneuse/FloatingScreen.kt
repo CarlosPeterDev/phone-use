@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +29,8 @@ import kotlin.math.abs
 
 /**
  * A small window on top of whatever the owner is doing, showing the virtual display while it is in use. The owner can
- * watch, touch, move, shrink or close it. Closing hides only the window: the display and the AI's work go on.
+ * watch, touch, move, resize or hide it. Hiding and resizing change only what the owner sees: the display and the
+ * AI's work go on as before.
  * It belongs to the accessibility service, so it appears with Phone Use's own app closed and needs no extra permission.
  */
 class FloatingScreen(private val service: ScreenService) {
@@ -41,7 +43,6 @@ class FloatingScreen(private val service: ScreenService) {
     private var params: WindowManager.LayoutParams? = null
     private var picture: ImageView? = null
     private var frames: Job? = null
-    private var small = true
     private var folded = false
     private var taken = 0
 
@@ -82,11 +83,15 @@ class FloatingScreen(private val service: ScreenService) {
 
     private fun dp(value: Int) = (value * service.resources.displayMetrics.density).toInt()
 
+    private var size: Int
+        get() = app.config.floatingSize.coerceIn(SIZES.indices)
+        set(value) { app.config.floatingSize = value.coerceIn(SIZES.indices) }
+
     private fun width(): Int {
         val metrics = service.resources.displayMetrics
-        val wide = minOf(metrics.widthPixels * if (small) 45 / 100f else 75 / 100f, dp(if (small) 200 else 340).toFloat())
+        val wide = maxOf(metrics.widthPixels * SIZES[size], dp(180).toFloat())
         // Never taller than most of the phone's screen, also when it is held sideways.
-        val tall = metrics.heightPixels * 0.66f * app.virtual.width / app.virtual.height
+        val tall = metrics.heightPixels * 0.75f * app.virtual.width / app.virtual.height
         return minOf(wide, tall).toInt()
     }
 
@@ -101,6 +106,15 @@ class FloatingScreen(private val service: ScreenService) {
             contentDescription = text
             setOnClickListener { action() }
         }
+    }
+
+    /** A button that makes the window one size smaller or bigger, faded when there is no further size. */
+    private fun step(sign: String, name: String, by: Int) = label(sign, 18f) {
+        size += by
+        rebuild()
+    }.apply {
+        contentDescription = tr(name)
+        alpha = if (size + by in SIZES.indices) 1f else 0.35f
     }
 
     private fun show() {
@@ -124,7 +138,10 @@ class FloatingScreen(private val service: ScreenService) {
         drag(title, view, layout)
         bar.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(label(if (folded) "▢" else "—", 16f) { folded = !folded; rebuild() }.apply { contentDescription = tr("Fold window") })
-        bar.addView(label("✕", 16f) { screen.windowHidden.value = true }.apply { contentDescription = tr("Close window") })
+        bar.addView(label("✕", 16f) {
+            screen.windowHidden.value = true
+            Toast.makeText(service, tr("Hidden. The AI keeps working. Bring it back from the notification."), Toast.LENGTH_LONG).show()
+        }.apply { contentDescription = tr("Hide window") })
         view.addView(bar, LinearLayout.LayoutParams(width(), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         if (!folded) {
@@ -134,7 +151,10 @@ class FloatingScreen(private val service: ScreenService) {
             picture = image
             val keys = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
             keys.addView(label(tr("Back"), 13f) { send { screen.press(android.view.KeyEvent.KEYCODE_BACK) } }, LinearLayout.LayoutParams(0, -2, 1f))
-            keys.addView(label(tr(if (small) "Bigger" else "Smaller"), 13f) { small = !small; rebuild() }, LinearLayout.LayoutParams(0, -2, 1f))
+            keys.addView(label(tr("Apps"), 13f) { send { screen.next() } }.apply { contentDescription = tr("Next app") },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            keys.addView(step("−", "Smaller", -1), LinearLayout.LayoutParams(0, -2, 1f))
+            keys.addView(step("+", "Bigger", 1), LinearLayout.LayoutParams(0, -2, 1f))
             view.addView(keys, LinearLayout.LayoutParams(width(), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         if (runCatching { windows.addView(view, layout) }.isFailure) return
@@ -159,7 +179,12 @@ class FloatingScreen(private val service: ScreenService) {
         show()
         val view = root ?: return
         params?.let {
-            if (x != null && y != null) { it.x = x; it.y = y }
+            // A bigger window must not hang off the edge of the phone.
+            val metrics = service.resources.displayMetrics
+            if (x != null && y != null) {
+                it.x = x.coerceIn(0, maxOf(0, metrics.widthPixels - width() - dp(8)))
+                it.y = y.coerceIn(0, maxOf(0, metrics.heightPixels - width() * app.virtual.height / app.virtual.width - dp(130)))
+            }
             runCatching { windows.updateViewLayout(view, it) }
         }
     }
@@ -220,6 +245,9 @@ class FloatingScreen(private val service: ScreenService) {
     }
 
     companion object {
+        /** The window's widths, as parts of the phone's screen. */
+        private val SIZES = floatArrayOf(0.40f, 0.52f, 0.65f, 0.80f, 0.95f)
+
         /** Bumped when the owner changes whether the window is wanted. */
         val shown = kotlinx.coroutines.flow.MutableStateFlow(0)
     }

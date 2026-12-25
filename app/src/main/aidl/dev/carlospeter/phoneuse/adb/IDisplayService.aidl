@@ -15,4 +15,6 @@ interface IDisplayService {
     String front(int displayId) = 6;
     void release(int displayId) = 7;
     boolean hideKeyboard(int displayId) = 8;
+    // The packages with a screen open on the display, one a line, front first.
+    String apps(int displayId) = 9;
 }

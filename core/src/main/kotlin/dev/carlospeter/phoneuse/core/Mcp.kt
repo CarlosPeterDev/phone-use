@@ -389,6 +389,7 @@ class Mcp(
             "3. One action at a time, or run_sequence for short known steps.\n" +
             "4. No controls listed (games and lesson apps often draw everything themselves): use screenshot and tap by x,y.\n" +
             "5. Another app came back to the front, often the chat app itself: use display=virtual if it is offered.\n" +
+            "   There, switch apps with open_app; virtual_display op=apps lists what is open.\n" +
             "6. Call report once when done or stuck.\n"
         const val INSTRUCTIONS = "If unsure how to use it, call action help. " +
             "You control the owner's Android phone through the single tool `phone`; choose what to do with its `action` argument. " +

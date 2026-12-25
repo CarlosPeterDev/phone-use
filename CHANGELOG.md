@@ -13,6 +13,8 @@ What's new:
 - A simpler layout with three tabs, grouped settings with search, and one Permissions page.
 - Dark, light or follow-the-phone theme, and the app's screens in Arabic.
 - Help & Guides is in Settings.
+- The floating window has bigger and smaller buttons (only your view changes, not what the AI sees) and remembers the size. Hide it and the AI keeps working; the notification brings it back.
+- Several apps on the virtual screen: the AI is told what is open and switches between them, and your window has an Apps button.
 - Wireless debugging is a four-step checklist with a picture guide, and shows the phone's own address.
 - Home has a Recommended permissions button; the intro and the Permissions page say why each one is needed.
 - A "help" action for the AI, returned also when a request is not understood.

@@ -112,6 +112,15 @@ class VirtualScreen(private val context: Context) {
     /** The package in front, or an empty string. */
     fun front(): String = with { s, id -> s.front(id) }
 
+    /** The apps open on the display, front first. */
+    fun apps(): List<String> = runCatching { with { s, id -> s.apps(id) } }.getOrDefault("").lines().filter { it.isNotBlank() }
+
+    /** Brings the app left longest to the front, so pressing again goes round all of them. */
+    fun next() {
+        val open = apps()
+        if (open.size > 1) launch(open.last())
+    }
+
     fun launch(pkg: String) {
         val problem = with { s, id -> s.launch(id, pkg) }
         if (problem.isNotEmpty()) throw ToolException("failed", "Could not open it on the virtual display: $problem")

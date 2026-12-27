@@ -1,4 +1,18 @@
-# Engineering handoff (2026-12-24)
+# Engineering handoff (2026-12-27)
+
+## 2.5.0 (branch `feature/2.5`, PR #2)
+Added: `shell` action (`ShellActions.kt`, `AdbLink.exec`, ADB shell protocol v2), `core/Jobs.kt`, `core/Shell.kt` (parser and
+policy), `core/ReleaseSections.kt`, `core/SafeFiles.kt`, `core/Redact.kt`, `Capabilities.kt`, diagnostics report.
+Decisions: the owner asked for free shell commands, replacing "no free shell"; it is off by default, asks even when
+"ask before risky actions" is off, refuses `input`/lock/own-permission commands, and jobs are cancelled when an
+approval card appears. The string checks are a guard, not a security boundary.
+Not done from the 2.5 brief: automatic fallback between execution layers, MCP cancellation of jobs, streaming
+transports, job recovery after process death, multiple ADB devices (only this phone), SAF location picking, redesigned
+dashboard and tablet layouts, new real-device tests.
+Tested (run 52063319986, before the README edit): 192 core checks, lint, signing; emulator pass/fail
+29: 127/0, 34: 152/0, 35: 173/0, the free shell over a real pairing on 35. No physical device.
+Waiting: the owner's approval to merge PR #2 and publish v2.5.0 (Build workflow on main, version v2.5.0).
+
 
 ## State
 - 2.4.0 on branch `feature/2.4`, to be published as `2.4.0-beta.1` (prerelease). No stable 2.4.0 without the owner's word.

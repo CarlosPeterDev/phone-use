@@ -60,6 +60,8 @@ class Config(context: Context) {
     var askFirst by flag("askFirst", true)
     /** Whether the AI may use Wireless debugging, on top of pairing. Off until the owner switches it on. */
     var adbAccess by flag("adbAccess")
+    /** Commands written by the AI, in the ADB shell. Off until the owner switches it on. */
+    var adbShell by flag("adbShell")
 
     /** The owner's rules for kinds of action: id to decision and title. */
     val rules: Map<String, Pair<Decision, String>>
@@ -88,6 +90,10 @@ class Config(context: Context) {
     private fun saveRules(rules: Map<String, Pair<Decision, String>>) = prefs.edit().remove("always")
         .putStringSet("rules", rules.map { "${it.key}\t${it.value.first.name}\t${it.value.second}" }.toSet()).apply()
 
+    /** Records of shell commands, without their output, so an interrupted one can be reported. */
+    var jobHistory: String
+        get() = prefs.getString("jobs", "") ?: ""
+        set(value) { prefs.edit().putString("jobs", value).commit() }
     var oauthState by string("oauth", "{}")
     var taskHistory by string("tasks", "[]")
     var lastUrl by string("lastUrl")
@@ -131,6 +137,7 @@ class Config(context: Context) {
 
     @Synchronized
     fun log(message: String) {
+        @Suppress("NAME_SHADOWING") val message = dev.carlospeter.phoneuse.core.Redact.text(message)
         val line = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + "  " + message.replace('\n', ' ').take(200)
         android.util.Log.i("PhoneUse", message.take(200))
         prefs.edit().putString("log", (logLines() + line).takeLast(200).joinToString("\n")).apply()

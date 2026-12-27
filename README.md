@@ -64,15 +64,16 @@ flowchart TD
     H --> A
 ```
 
-### Highlights in v2.4.0
+### Highlights in v2.5.0
 
-- **Virtual-screen workflow:** optionally let the AI work on a separate virtual screen while you continue using your phone.
-- **Floating window:** watch or interact with the virtual screen while the AI is working.
-- **Action policies:** configure action categories as Allow, Ask or Never.
-- **More reliable interaction:** screen-change awareness, multi-action steps and clearer task completion.
-- **Bilingual interface:** English and Arabic app screens.
+- **Free ADB shell:** optional, off by default, approved on the phone, with structured results and jobs you can stop.
+- **Focused update screen:** only What's New and Fixed.
+- **Safer files:** replacing and copying never leaves half a file.
+- **Capability report:** the AI can ask what this phone can actually do right now.
+- **Picked folders:** choose folders with Android's own picker and the AI can work in them.
+- **Phone status:** one screen for what works now, with a side bar layout on tablets.
 
-[Read the full v2.4.0 release notes](https://github.com/CarlosPeterDev/phone-use/releases/tag/v2.4.0).
+[Read the release notes](https://github.com/CarlosPeterDev/phone-use/releases/latest).
 
 ---
 
@@ -185,6 +186,8 @@ Your AI sees one tool named `phone` with an `action` argument.
 | **Notifications** | `get_notifications`, `notification_action` |
 | **Files · optional full control** | `list_files`, `find_files`, `read_file`, `write_file`, `make_folder`, `move`, `copy`, `delete`, `open_file` |
 | **Advanced · optional full control** | `install_app`, `uninstall_app`, `linux`, `job` |
+| **ADB · Wireless debugging** | `adb` (fixed queries), `virtual_display`, `shell` (free commands) |
+| **Picked folders · optional full control** | `picked_folders` |
 | **Session** | `get_capabilities`, `get_task_status`, `log`, `request_access`, `lock_device`, `unlock_device` |
 
 ### Optional full control
@@ -196,6 +199,37 @@ For example, a command inside Linux can call the phone tool:
 ```sh
 phone '{"action":"get_screen"}'
 ```
+
+### Which layer does what
+
+| Capability | Android APIs | ADB (Wireless debugging) | Accessibility | Linux |
+|:--|:--|:--|:--|:--|
+| Open apps | Yes | With the shell | Taps | — |
+| Read and control the screen | — | Virtual display | Yes | Through `phone` |
+| Shared-storage files | With All files access | Yes | — | Yes |
+| Other apps' `Android/data` folders | No | Listing and changes, device-dependent | — | No |
+| Other apps' private data (`/data/data`) | No | No | No | No |
+| Diagnostics | Basic | `dumpsys`, `getprop`, `pm` and more | — | Inside Linux |
+
+Each action uses a fixed layer; the AI picks the action. There is no automatic fallback from one layer to another.
+
+### Free ADB shell
+
+For what no other action can do, the AI can write its own command. It needs **Android 11+**, a paired **Wireless debugging** connection, **Full control**, **Let the AI use it**, and **Free shell commands** (Settings → Wireless debugging).
+
+```json
+{"action": "shell", "command": "dumpsys battery | head -20"}
+{"action": "shell", "command": "du -sh /sdcard/Download", "background": true, "request_id": "size-1"}
+{"action": "shell", "op": "status", "job": 2, "offset": 0}
+```
+
+- The reply has `stdout`, `stderr`, `exit_code`, times, `timed_out`, `cancelled` and an error code. An exit code of 0 does not prove the goal was reached; `verify` runs a second command to check.
+- Time limit 30 s by default, up to 600. Two commands run at once; the rest wait. `op=wait` with `offset` returns when there is new output. After the app is stopped, unfinished commands show as `interrupted` and are not run again.
+- A command is limited to 500 characters so the whole of it fits on the approval card. Commands that look destructive are approved under a separate rule.
+- Touch and key injection, the screen lock, and Phone Use's own permissions are refused.
+- Running commands are stopped when you Pause or Stop, and whenever the phone asks you to approve something.
+
+> **This is real shell access, not root.** The checks above stop mistakes and the obvious shortcuts; they cannot stop a deliberately disguised command. A shell can get round your other rules, so leave it off unless you need it and read before you allow.
 
 ### Lock and resume
 
@@ -216,6 +250,18 @@ When a task ends, Phone Use can send a notification with sound and optionally sp
 - **Pause** and **Stop** are available from the app or its notification.
 - Actions are recorded in the on-device activity log.
 - Screenshots are off until you allow them, and stay allowed until you switch them off.
+
+## Phone status and tablets
+
+<div align="center">
+  <img src="docs/screenshots/status.png" width="200" alt="Phone status screen listing what the AI can use">
+  <img src="docs/screenshots/tablet-status.png" width="360" alt="Phone status screen at tablet size with a side bar">
+  <br><sub>Emulator screenshots.</sub>
+</div>
+
+## Updates
+
+Phone Use checks GitHub's latest stable release when you open it and twice a day. The update screen shows the version, date, **What's New** and **Fixed**. The APK is downloaded, checked against its SHA-256, package, version and signing certificate, and kept until you install it through Android's own installer.
 
 ## More screens
 
@@ -280,7 +326,10 @@ Text read from the screen is sent to your AI provider. Untrusted on-screen conte
 - **Temporary address:** a free Quick Tunnel gets a new address after it restarts. See [when you need a new connector](#when-you-need-a-new-connector).
 - **No uptime guarantee:** the free Cloudflare tunnel can be slow or unavailable, and some work or public networks block it.
 - **Background operation:** Android Accessibility and an active session are required. Android or a device battery manager may stop the service.
-- **Approval checks:** the approval system uses button-label heuristics. It can miss some actions and does not cover commands executed inside Linux. It can also be switched off.
+- **Approval checks:** for screen actions the approval system uses button-label heuristics. It can miss some actions and does not cover commands executed inside Linux. It can also be switched off; shell approvals are not affected by that switch.
+- **Wireless debugging:** Android switches it off after a restart or a Wi-Fi change. Switch it on again; pairing is kept.
+- **Long work:** MCP replies are not streamed; the AI reads a job's output by asking again.
+- **Real devices:** releases are tested on emulators. Behaviour on particular phone makers' Android builds may differ.
 - **Android sandbox:** without root, other apps' private data and protected system areas remain inaccessible.
 - **Screenshots:** require Android 11 or later.
 - **Distribution:** Phone Use is not on Google Play, so Android may show a warning. Keep Play Protect enabled.
@@ -302,6 +351,10 @@ Every release is built by GitHub Actions and tested on Android 10, 14 and 15 emu
 
 Test evidence is available in the `ci-evidence-29`, `ci-evidence-34` and `ci-evidence-35` branches.
 
+
+## Contributing
+
+Open an [issue](https://github.com/CarlosPeterDev/phone-use/issues) first for anything large. Run `./gradlew :core:check :app:lintDebug` before a pull request; add a check in `core/src/test` for new logic.
 
 ## Build from source
 

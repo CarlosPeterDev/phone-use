@@ -1,5 +1,7 @@
 package dev.carlospeter.phoneuse.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +15,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dev.carlospeter.phoneuse.*
 import dev.carlospeter.phoneuse.core.Markdown
+import dev.carlospeter.phoneuse.core.ReleaseSections
 import dev.carlospeter.phoneuse.core.Update
 import dev.carlospeter.phoneuse.core.Updates
 import java.text.DateFormat
@@ -28,7 +31,18 @@ private fun releaseDate(update: Update): String = runCatching {
 
 private fun size(update: Update) = if (update.size > 0) "%.0f MB".format(Locale.US, update.size / 1_000_000.0) else ""
 
-private const val NO_NOTES = "This release has no description."
+private const val NO_NOTES = "Release notes are unavailable for this version."
+
+/** The two sections of a description the app shows; the rest of it is never rendered. */
+@Composable
+private fun Notes(body: String) {
+    val sections = remember(body) { ReleaseSections.parse(body) }
+    if (sections.isEmpty) { Note(NO_NOTES); return }
+    for ((title, text) in listOf("What's New" to sections.whatsNew, "Fixed" to sections.fixed)) {
+        Text(tr(title), style = MaterialTheme.typography.titleMedium)
+        if (text.isEmpty()) Note("Nothing listed for this version.") else MarkdownText(text)
+    }
+}
 
 /** Offers a newer release once; "Later" puts off that release only. */
 @Composable
@@ -46,7 +60,13 @@ internal fun UpdatePrompt(screen: String, go: (String) -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 releaseDate(update).takeIf { it.isNotEmpty() }?.let { Note(tr("Released %s", it)) }
-                Text(Markdown.preview(update.notes).ifBlank { tr(NO_NOTES) })
+                val sections = remember(update.notes) { ReleaseSections.parse(update.notes) }
+                if (sections.isEmpty) Text(tr(NO_NOTES))
+                for ((title, text) in listOf("What's New" to sections.whatsNew, "Fixed" to sections.fixed)) {
+                    if (text.isEmpty()) continue
+                    Text(tr(title), style = MaterialTheme.typography.titleSmall)
+                    Text(Markdown.preview(text))
+                }
                 TextButton({ answered = update.tag; go("updates") }) { Text(tr("See everything that's new")) }
             }
         },
@@ -74,25 +94,37 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
                 Updater.schedule(context, it)
             }
         }
+        val downloading = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
+        val pendingVersion = remember(pending, info?.state, changes, resumes) { if (pending == null) null else Updater.pendingVersion(context) }
+        if (Updater.installing(context) == BuildConfig.VERSION_NAME) Note(tr("Update installed: you are on %s.", BuildConfig.VERSION_NAME), Good)
         if (pending != null) Panel("Ready to install") {
-            Note("Downloaded and verified. Android will ask you to confirm. It stays here until you install or delete it.")
+            Note(tr("Version %s is downloaded and verified. It stays here until you install or delete it.", pendingVersion ?: ""))
+            if (!context.packageManager.canRequestPackageInstalls()) Note("Android first needs your permission to install apps from Phone Use. The button below opens that page.", Warn)
+            else if (Updater.installing(context) == pendingVersion) Note("Not installed yet. If you cancelled Android's installer, you can install it any time.")
             Primary("Install update") { Updater.install(context) }
-            Secondary("Delete download") { Updater.delete(context); changes++ }
+            // Not while a newer one is downloading into the same place.
+            if (info?.state != WorkInfo.State.RUNNING && info?.state != WorkInfo.State.ENQUEUED) Secondary("Delete download") { Updater.delete(context); changes++ }
         }
-        if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED) Panel("Downloading") {
+        if (info != null && downloading) Panel("Downloading") {
             val percent = info.progress.getInt("percent", 0)
             LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
-            Note(if (info.state == WorkInfo.State.ENQUEUED) "Waiting for a network" else "$percent%")
+            Note(if (info.state == WorkInfo.State.ENQUEUED) "Paused: waiting for a network. It carries on where it stopped." else "$percent%")
         }
-        if (info?.state == WorkInfo.State.FAILED) Note(tr("Download failed: %s", info.outputData.getString("error") ?: "unknown error"), Warn)
+        if (info?.state == WorkInfo.State.FAILED) {
+            val refused = info.outputData.getBoolean("refused", false)
+            Note(tr(if (refused) "Verification failed: %s" else "Download failed: %s", info.outputData.getString("error") ?: "unknown error"), Warn)
+        }
         check.error?.let { Note(it, Warn) }
         val update = check.update
         when {
             update != null -> Panel("Phone Use ${update.tag}") {
                 Note(listOf(releaseDate(update), size(update)).filter { it.isNotEmpty() }.joinToString(" · "))
-                if (update.notes.isBlank()) Note(NO_NOTES) else MarkdownText(update.notes)
-                if (pending == null) Primary("Download update") { Updater.download(context) }
+                Notes(update.notes)
+                if (!downloading && pendingVersion != update.tag.removePrefix("v")) Primary("Download update") { Updater.download(context) }
                 Secondary("Later") { Updater.dismiss(context, update.tag); go("home") }
+                if (update.page.startsWith("https://github.com/")) TextButton({ context.open(Intent(Intent.ACTION_VIEW, Uri.parse(update.page))) }) {
+                    Text(tr("Open the release page on GitHub"))
+                }
             }
             check.checking -> Row { CircularProgressIndicator(Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Note("Checking…") }
             check.checked && check.error == null -> Panel { Text(tr("You have the newest release."), color = Good) }
@@ -100,7 +132,7 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
         update?.skipped?.forEach { older ->
             var open by remember(older.tag) { mutableStateOf(false) }
             Expandable(tr("Also new in %s", older.tag), open, { open = !open }) {
-                if (older.notes.isBlank()) Note(NO_NOTES) else MarkdownText(older.notes)
+                Notes(older.notes)
             }
         }
         Secondary(if (check.checking) "Checking…" else "Check again") { UpdateCheck.run(context) }

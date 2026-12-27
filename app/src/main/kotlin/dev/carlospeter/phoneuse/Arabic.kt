@@ -1034,5 +1034,101 @@ object Arabic {
             "إظهار شاشة الذكاء الاصطناعي"
     )
 
-    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() }
+    private fun part8() = mapOf(
+        "What's New" to
+            "ما الجديد",
+        "Fixed" to
+            "الإصلاحات",
+        "Release notes are unavailable for this version." to
+            "ملاحظات هذا الإصدار غير متاحة.",
+        "Nothing listed for this version." to
+            "لا شيء مذكور لهذا الإصدار.",
+        "Update installed: you are on %s." to
+            "تم تثبيت التحديث: أنت على الإصدار %s.",
+        "Version %s is downloaded and verified. It stays here until you install or delete it." to
+            "تم تنزيل الإصدار %s والتحقق منه. يبقى هنا حتى تثبته أو تحذفه.",
+        "Android first needs your permission to install apps from Phone Use. The button below opens that page." to
+            "يحتاج Android أولاً إلى إذنك لتثبيت التطبيقات من Phone Use. الزر أدناه يفتح تلك الصفحة.",
+        "Not installed yet. If you cancelled Android's installer, you can install it any time." to
+            "لم يُثبت بعد. إذا ألغيت مُثبّت Android يمكنك التثبيت في أي وقت.",
+        "Paused: waiting for a network. It carries on where it stopped." to
+            "متوقف مؤقتاً: في انتظار الشبكة. يُستأنف من حيث توقف.",
+        "Verification failed: %s" to
+            "فشل التحقق: %s",
+        "Open the release page on GitHub" to
+            "فتح صفحة الإصدار على GitHub",
+        "Free shell commands" to
+            "أوامر الصدفة الحرة",
+        "The AI writes its own ADB commands. You are asked before they run." to
+            "يكتب الذكاء الاصطناعي أوامر ADB بنفسه، وتُسأل قبل تنفيذها.",
+        "A virtual display, and fixed file and app queries (those also need Full control). Reading other apps' folders asks you first." to
+            "شاشة افتراضية واستعلامات ثابتة عن الملفات والتطبيقات (تحتاج أيضاً إلى التحكم الكامل). قراءة مجلدات التطبيقات الأخرى تستأذنك أولاً.",
+        "A shell can do almost anything you can do with a computer connected to this phone, including things your other rules stop. Read each command before you allow it, and think twice about Always allow." to
+            "تستطيع الصدفة فعل ما يمكنك فعله تقريباً من حاسوب متصل بالهاتف، ومنه أشياء تمنعها قواعدك الأخرى. اقرأ كل أمر قبل السماح به، وفكّر جيداً قبل السماح دائماً.",
+        "Shell commands" to
+            "أوامر الصدفة",
+        "Stop command" to
+            "إيقاف الأمر",
+        "Copy diagnostic report" to
+            "نسخ تقرير التشخيص",
+        "queued" to
+            "في الانتظار",
+        "running" to
+            "قيد التنفيذ",
+        "succeeded" to
+            "نجح",
+        "failed" to
+            "فشل",
+        "cancelled" to
+            "أُلغي",
+        "timed out" to
+            "انتهت المهلة"
+    )
+
+    private fun part9() = mapOf(
+        "Phone status" to
+            "حالة الهاتف",
+        "What works now, and folders you picked" to
+            "ما يعمل الآن، والمجلدات التي اخترتها",
+        "Connection" to
+            "الاتصال",
+        "The session is stopped." to
+            "الجلسة متوقفة.",
+        "The session is paused." to
+            "الجلسة متوقفة مؤقتًا.",
+        "The session is running." to
+            "الجلسة تعمل.",
+        "The public address answers." to
+            "العنوان العام يستجيب.",
+        "No public address is answering now." to
+            "لا يوجد عنوان عام يستجيب الآن.",
+        "Shell commands: %d running or waiting, %d interrupted" to
+            "أوامر الصدفة: %d تعمل أو تنتظر، %d انقطعت",
+        "Tasks, commands and diagnostics" to
+            "المهام والأوامر والتشخيص",
+        "What the AI can use" to
+            "ما يمكن للذكاء الاصطناعي استخدامه",
+        "Switched off" to
+            "متوقف",
+        "Needs Android 11" to
+            "يحتاج إلى أندرويد 11",
+        "Wireless debugging is off" to
+            "تصحيح الأخطاء اللاسلكي متوقف",
+        "All files access" to
+            "الوصول إلى كل الملفات",
+        "Folders you picked" to
+            "المجلدات التي اخترتها",
+        "With Full control on, the AI can read and change files in these folders. It asks before replacing or deleting, unless you allowed that." to
+            "عند تشغيل التحكم الكامل يمكن للذكاء الاصطناعي قراءة الملفات في هذه المجلدات وتغييرها. ويسألك قبل الاستبدال أو الحذف ما لم تسمح بذلك.",
+        "Remove this folder" to
+            "إزالة هذا المجلد",
+        "Android did not let Phone Use keep access to that folder." to
+            "لم يسمح أندرويد لـ Phone Use بالاحتفاظ بالوصول إلى هذا المجلد.",
+        "Add a folder" to
+            "إضافة مجلد",
+        "interrupted" to
+            "انقطع",
+    )
+
+    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() }
 }

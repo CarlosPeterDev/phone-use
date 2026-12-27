@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import dev.carlospeter.phoneuse.core.ShellProtocol
 import dev.carlospeter.phoneuse.core.ToolException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
@@ -44,9 +45,10 @@ private val EXIT_LINE = Regex("\\[exit (\\d+)]\\s*$")
 private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 
 /**
- * Phone Use's own connection to this phone's Wireless debugging. It is used for three things only: pairing,
- * starting [DisplayService], and [shell], which runs one fixed command built by [AdbCommands]. Each connection
- * is closed as soon as it has answered. Except [shell], public functions are for the main thread.
+ * Phone Use's own connection to this phone's Wireless debugging. It is used for pairing, starting
+ * [DisplayService], [shell], which runs one fixed command built by [AdbCommands], and [exec], which runs a
+ * command the owner approved and exists only while they keep free shell commands on. Each connection is
+ * closed as soon as it has answered. Except [shell] and [exec], public functions are for the main thread.
  */
 object AdbLink {
     const val MIN_SDK = 31
@@ -404,6 +406,44 @@ object AdbLink {
         } catch (e: AdbAuthenticationFailedException) {
             prefs(app).edit().putBoolean("paired", false).apply()
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
+        } finally {
+            runCatching { identity.disconnect() }
+        }
+    }
+
+    /**
+     * Runs [command], which the owner approved, over its own connection with ADB's shell protocol, so that
+     * stdout, stderr and the exit code arrive separately. Returns null when no exit code arrived.
+     * [onCancel] receives the action that stops it. Android's own `timeout` is a second limit on the phone.
+     */
+    fun exec(
+        context: Context, command: String, seconds: Int, out: (ByteArray) -> Unit, err: (ByteArray) -> Unit,
+        onCancel: (() -> Unit) -> Unit
+    ): Int? {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "exec() blocks and must not run on the main thread" }
+        val app = context.applicationContext
+        if (!paired(app)) throw ToolException("adb_not_paired", "Phone Use is not paired with Wireless debugging. The owner pairs it in Settings, Wireless debugging.")
+        fun unpaired(): Nothing {
+            prefs(app).edit().putBoolean("paired", false).apply()
+            throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
+        }
+        val identity = synchronized(shellLock) {
+            try {
+                connectAny(app)?.first
+            } catch (e: AdbPairingRequiredException) {
+                unpaired()
+            } catch (e: AdbAuthenticationFailedException) {
+                unpaired()
+            }
+        } ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. It may be off after a restart or a Wi-Fi change. ($detail)")
+        try {
+            val quoted = "'" + command.replace("'", "'\\''") + "'"
+            val stream = identity.openStream("shell,v2,raw:timeout -s 9 ${seconds + 3} sh -c $quoted")
+            onCancel {
+                // Closing blocks on a busy connection, so it is not done on the caller's thread.
+                Thread { runCatching { stream.close() }; runCatching { identity.disconnect() } }.start()
+            }
+            return ShellProtocol.read(stream.openInputStream(), out, err)
         } finally {
             runCatching { identity.disconnect() }
         }

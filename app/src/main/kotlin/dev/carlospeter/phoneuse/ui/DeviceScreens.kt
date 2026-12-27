@@ -41,6 +41,7 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
     val config = App.instance.config
     var changes by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(config.adbAccess) }
+    var shell by remember { mutableStateOf(config.adbShell) }
     var result by remember { mutableStateOf("") }
     val paired = remember(resumes, changes) { AdbLink.paired(context) }
     val wireless = remember(resumes, changes) { AdbLink.wirelessSwitch(context) }
@@ -87,9 +88,15 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
         Panel("What the AI may do") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Let the AI use it"), Modifier.weight(1f))
-                Switch(access, { access = it; config.adbAccess = it; if (!it) Thread { App.instance.virtual.close() }.start() })
+                Switch(access, { access = it; config.adbAccess = it; if (!it) { App.instance.jobs.cancelAll(); Thread { App.instance.virtual.close() }.start() } })
             }
-            Note("A virtual display, and fixed file and app queries (those also need Full control). No free shell. Reading other apps' folders asks you first.", Warn)
+            Note("A virtual display, and fixed file and app queries (those also need Full control). Reading other apps' folders asks you first.", Warn)
+            Toggle("Free shell commands", "The AI writes its own ADB commands. You are asked before they run.", shell) {
+                shell = it
+                config.adbShell = it
+                if (!it) App.instance.jobs.cancelAll()
+            }
+            if (shell) Note("A shell can do almost anything you can do with a computer connected to this phone, including things your other rules stop. Read each command before you allow it, and think twice about Always allow.", Warn)
             Secondary("Watch or control the virtual screen") { go("virtual") }
         }
         if (paired) Secondary("Forget pairing and delete the key") {
@@ -97,6 +104,9 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
             AdbLink.forget(context)
             access = false
             config.adbAccess = false
+            config.adbShell = false
+            shell = false
+            App.instance.jobs.cancelAll()
             result = "To remove it from Android too, open Wireless debugging and forget Phone Use."
             changes++
         }

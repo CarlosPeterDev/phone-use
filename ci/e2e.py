@@ -612,15 +612,24 @@ def looks():
 
 
 def update_screens():
-    body = ("## What's New\n\nA **bold** step with a [link](https://github.com/CarlosPeterDev/phone-use).\n\n"
+    body = ("# Phone Use\n\nunrelated-intro\n\n## What's New\n\nA **bold** step with a [link](https://github.com/CarlosPeterDev/phone-use).\n\n"
             "![Home](https://raw.githubusercontent.com/CarlosPeterDev/phone-use/main/app/src/main/res/drawable-nodpi/tut_home.png)\n\n"
-            "## Bug Fixes\n- one\n  - nested\n\n```\ncode block\n```")
+            "## Bug Fixes\n- one\n  - nested\n\n```\ncode block\n```\n\n## Downloads\n\nunrelated-download")
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
     time.sleep(6)
     send("--es release " + base64.b64encode(body.encode()).decode())
     shot("update-prompt", wait=4)
+    seen = " | ".join(t for t, _, _ in texts())
+    check("What's New" in seen and "unrelated" not in seen, "the update prompt shows only the two sections", seen[:160])
     shot("whats-new", "updates", 6)
+    seen = []
+    for _ in range(4):
+        seen += [t for t, _, _ in texts()]
+        adb("shell", "input", "swipe", "500", "1600", "500", "900", "400")
+        time.sleep(1)
+    joined = " | ".join(seen)
+    check("Fixed" in seen and "one" in joined and "unrelated" not in joined and "code block" not in joined, "the update screen shows only the two sections", joined[:200])
 
 
 def texts():
@@ -723,7 +732,115 @@ def pairing():
     send("--es connect yes")
     started = logged("connect", 90)
     check(started == "helper running", "the helper starts over the paired connection", started)
+    free_shell()
     print(adb("logcat", "-d", "-s", "PhoneUseAdb:*"))
+
+
+def free_shell():
+    """The shell action through MCP, over the real pairing made above."""
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(4)
+    send("--es full yes --es adb yes --es shell no --es ask no --es session start")
+    time.sleep(5)
+    s = status()
+    adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
+    mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
+    err, text, _ = mcp.call("shell", command="id -u")
+    check(err and "shell_off" in text, "the free shell is off until the owner switches it on", text[:80])
+    send("--es shell yes --es rule adb-shell:ALLOW")
+    send("--es rule adb-shell-destructive:ALLOW")
+    time.sleep(1)
+
+    def run(**arguments):
+        err, text, _ = mcp.call("shell", **arguments)
+        try:
+            return json.loads(text)
+        except ValueError:
+            return {"error_message": text}
+
+    r = run(command="echo out; echo err >&2; exit 3")
+    check(r.get("stdout") == "out\n" and r.get("stderr") == "err\n" and r.get("exit_code") == 3, "stdout, stderr and exit code arrive separately", str(r)[:200])
+    r = run(command="id -u && printf '%s' \"a'b\" | cat", verify="echo checked")
+    check(r.get("stdout") == "2000\na'b" and r.get("execution_status") == "succeeded" and r.get("verification", {}).get("exit_code") == 0,
+          "chaining, quoting and verification", str(r)[:200])
+    r = run(command="sleep 30", seconds=2)
+    check(r.get("timed_out") is True and r.get("execution_status") == "timed_out", "a command is stopped at its time limit", str(r)[:200])
+    r = run(command="echo started; sleep 60", background=True, seconds=90)
+    time.sleep(8)
+    now = run(op="status", job=r.get("execution_id"))
+    check(now.get("execution_status") == "running" and "started" in now.get("stdout", ""), "output can be read while a job runs", str(now)[:200])
+    done = run(op="cancel", job=r.get("execution_id"))
+    check(done.get("execution_status") == "cancelled", "a job can be cancelled", str(done)[:200])
+    first = run(command="date +%s%N", request_id="once")
+    again = run(command="date +%s%N", request_id="once")
+    check(first.get("stdout") and first.get("stdout") == again.get("stdout"), "a repeated request does not run again")
+    for command in ("input tap 1 1", "locksettings clear --old 1", "pm grant dev.carlospeter.phoneuse.dev x"):
+        err, text, _ = mcp.call("shell", command=command)
+        check(err and "refused" in text, "refused: " + command, text[:80])
+    send("--es shell no")
+    time.sleep(1)
+    for op in ("status", "list"):
+        err, text, _ = mcp.call("shell", op=op, job=1)
+        check(err and "shell_off" in text, "saved results are closed when the shell is switched off: " + op, text[:80])
+    send("--es shell yes")
+    time.sleep(1)
+    r = run(op="environment")
+    check("sdk=" in r.get("stdout", "") and "toybox" in r.get("stdout", ""), "the shell's tools are reported", r.get("stdout", "")[:120])
+    err, text, _ = mcp.call("get_capabilities", format="json")
+    check(not err and json.loads(text)["capabilities"]["adb_shell"]["status"] == "available", "the capability report is structured", text[:200])
+    r = run(command="sleep 60", background=True, seconds=90, request_id="outlives")
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(3)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(5)
+    send("--es session start")
+    time.sleep(5)
+    s = status()
+    adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
+    mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
+    after = run(op="status", job=r.get("execution_id"))
+    check(after.get("execution_status") == "interrupted", "a command cut off by the app stopping is reported, not rerun",
+          str(after)[:200] + " " + mcp.call("shell", op="list")[1][:300])
+    send("--es shell no --es adb no --es ask yes --es session stop")
+
+
+def picked_folder():
+    """The owner picks a folder in Android's own picker, then the AI works inside it."""
+    adb("shell", "mkdir", "-p", "/sdcard/Documents/Picked")
+    adb("shell", "echo hello > /sdcard/Documents/Picked/note.txt")
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "status")
+    time.sleep(4)
+    if not check_step(tap_text("Add a folder", exact=True), "the folder picker opens"):
+        return
+    # The picker may open on Recent; go into the folder by the way it offers.
+    if not any(t == "Picked" for t, _, _ in texts()):
+        if not any(t == "Documents" for t, _, _ in texts()):
+            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+            ui_tap("Show roots")
+            for t, x, y in texts():
+                if t.startswith("sdk_") or t.startswith("Android SDK"):
+                    adb("shell", "input", "tap", str(x), str(y))
+                    time.sleep(3)
+                    break
+        tap_text("Documents", scrolls=6, exact=True)
+    tap_text("Picked", scrolls=6, exact=True)
+    tap_text("Use this folder", scrolls=1)
+    tap_text("Allow", scrolls=1, exact=True)
+    shot("picked-folder")
+    send("--es full yes --es session start")
+    time.sleep(5)
+    s = status()
+    adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
+    mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
+    err, text, _ = mcp.call("picked_folders", op="folders")
+    check(not err and text.strip() == "Picked", "the picked folder is listed", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="read", folder="Picked", path="note.txt")
+    check(not err and text.strip() == "hello", "a file in it is read", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="write", folder="Picked", path="new.txt", content="made")
+    check(not err and adb("shell", "cat", "/sdcard/Documents/Picked/new.txt") == "made", "a file is written there", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="read", folder="Picked", path="../note.txt")
+    check(err and "blocked" in text, "a path cannot leave the picked folder", text[:200])
+    send("--es session stop")
 
 
 def check_step(ok, name):
@@ -747,7 +864,14 @@ def main():
     # A slow emulator's launcher can stop responding at first boot and cover the app.
     if any(t == "Wait" for t, _, _ in texts()):
         tap_text("Wait", scrolls=1, exact=True)
-    check_step(tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True), "the intro can be stepped through")
+    stepped = tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True)
+    if not stepped:
+        if any(t == "Wait" for t, _, _ in texts()):
+            tap_text("Wait", scrolls=1, exact=True)
+        adb("shell", "am", "force-stop", PKG)
+        shot("intro", "home", 10)
+        stepped = tap_text("Next", scrolls=2, exact=True) and tap_text("Next", scrolls=4, exact=True)
+    check_step(stepped, "the intro can be stepped through")
     shot("intro-permissions", wait=1)
     send("--es onboarded yes --es password " + PASSWORD)
     time.sleep(3)
@@ -834,6 +958,14 @@ def main():
     shot("guide-address", "guide:address")
     shot("guide-claude", "guide:claude")
     shot("guide-chatgpt", "guide:chatgpt")
+    shot("status", "status")
+    adb("shell", "wm", "size", "1600x2560")
+    adb("shell", "wm", "density", "320")
+    shot("tablet-status", "status", 6)
+    check(any(t == "Activity" for t, _, _ in texts()), "the status screen draws at tablet size")
+    adb("shell", "wm", "size", "reset")
+    adb("shell", "wm", "density", "reset")
+    time.sleep(3)
 
     if public != "null":
         ok = False
@@ -859,6 +991,8 @@ def main():
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
     navigation()
+    if API >= 34:
+        picked_folder()
     looks()
     update_screens()
     # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.

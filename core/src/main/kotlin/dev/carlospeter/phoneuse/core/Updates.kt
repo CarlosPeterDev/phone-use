@@ -45,6 +45,18 @@ object Updates {
     /** Recent releases, so a development build marked "latest" cannot hide an official one. */
     fun listUrl(repo: String) = "https://api.github.com/repos/$repo/releases?per_page=30"
 
+    /**
+     * The update in the "latest release" reply, which alone decides what is offered. [listJson], when it could be
+     * fetched, only adds the releases between the installed one and that one.
+     */
+    fun latest(latestJson: String, listJson: String?, repo: String, current: String): Update? {
+        val update = runCatching { parse(latestJson, repo, current) }.getOrNull() ?: return null
+        val between = listJson?.let { parseList(it, repo, current) }
+            ?.let { listOf(ReleaseNotes(it.tag, it.notes)) + it.skipped }.orEmpty()
+            .filter { note -> Version.parse(note.tag)?.let { it < update.version } == true }
+        return update.copy(skipped = between)
+    }
+
     /** The newest official update among a list of releases, or null. */
     fun parseList(json: String, repo: String, current: String): Update? {
         val newer = runCatching { Json.parse(json).asList() }.getOrDefault(emptyList())

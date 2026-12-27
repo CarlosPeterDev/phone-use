@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.MimeTypeMap
+import dev.carlospeter.phoneuse.core.Json
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
 import dev.carlospeter.phoneuse.core.Sensitive
@@ -412,7 +413,9 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         }
         Output("Brightness is ${brightness()}%.")
     },
-    Tool("get_capabilities", "What is switched on, and what each missing permission would unlock.") {
+    Tool("get_capabilities", "What is switched on, and what each missing permission would unlock. format=json gives a structured report of this phone.",
+        listOf(Param("format", Type.STRING, "text or json", choices = listOf("text", "json")))) { a ->
+        if (a.string("format") == "json") return@Tool Output(Json.write(capabilities()))
         fun line(ok: Boolean, what: String, how: String) = "${if (ok) "on " else "OFF"} $what${if (ok) "" else " — $how"}"
         Output(listOf(
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
@@ -426,6 +429,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             line(Settings.System.canWrite(context), "brightness_control level", "request_access access=write_settings"),
             line(adbReady(), "adb", "Wireless debugging is ${adbStatus()}"),
             line(app.virtual.unavailableReason() == null, "display=virtual", app.virtual.unavailableReason().orEmpty()),
+            line(shellStatus() == "paired", "shell (free ADB commands)", shellStatus()),
             "Screen the owner allows: ${screenChoice()}",
             "Never possible: unlocking the phone, reading passwords, other apps' private data without root."
         ).joinToString("\n"))

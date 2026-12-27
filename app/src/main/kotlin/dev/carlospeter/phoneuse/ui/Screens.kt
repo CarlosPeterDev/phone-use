@@ -117,8 +117,10 @@ internal fun Connect(resumes: Int, go: (String) -> Unit) {
 internal fun Activity() {
     val tasks by App.instance.tasks.collectAsStateWithLifecycle()
     var diagnostics by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
     Page("Activity") {
+        Commands()
         if (tasks.isEmpty()) Panel { Note("Nothing yet. Each AI task will be listed here with what it did and how it ended.") }
         tasks.asReversed().forEach { t ->
             var open by remember(t.id) { mutableStateOf(false) }
@@ -142,7 +144,48 @@ internal fun Activity() {
         Secondary(if (diagnostics) "Hide diagnostics" else "Diagnostics") { diagnostics = !diagnostics }
         if (diagnostics) Panel("Diagnostics") {
             Note("Tunnel engine: bundled cloudflared. Tokens and screen contents are never logged.")
+            Secondary("Copy diagnostic report") { copyReport(context) }
             App.instance.config.logLines().takeLast(80).asReversed().forEach { Note(it) }
         }
     }
+}
+
+/** Shell commands of this run of the app, with a way to stop the ones still going. */
+@Composable
+private fun Commands() {
+    var jobs by remember { mutableStateOf(App.instance.jobs.list()) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            jobs = App.instance.jobs.list()
+            tick++
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    if (jobs.isEmpty()) return
+    Panel("Shell commands") {
+        jobs.asReversed().take(10).forEach { job ->
+            // Reading tick makes the status redraw while a command runs.
+            val status = remember(job.id, tick) { job.status }
+            Note("#${job.id} · ${tr(status.name.lowercase().replace('_', ' '))}")
+            Text(dev.carlospeter.phoneuse.core.Redact.text(job.command).take(300), style = MaterialTheme.typography.bodySmall)
+            if (!job.finished) Secondary("Stop command") { App.instance.jobs.cancel(job.id) }
+        }
+    }
+}
+
+/** A report with no screen contents, command output or secrets in it. */
+private fun copyReport(context: Context) {
+    val config = App.instance.config
+    val session = BridgeService.state.value
+    val report = listOf(
+        "Phone Use ${BuildConfig.VERSION_NAME}",
+        "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+        "Session: running=${session.running} paused=${session.paused} online=${session.online} reachable=${session.reachableAt > 0} problem=${session.problem}",
+        "Screen control=${ScreenService.running.value != null} full control=${config.fullControl} adb access=${config.adbAccess} free shell=${config.adbShell}",
+        "Commands: " + App.instance.jobs.list().groupingBy { it.status.name.lowercase() }.eachCount(),
+        "Errors: " + App.instance.tasks.value.flatMap { it.calls }.filter { it.outcome != "ok" }.groupingBy { it.outcome }.eachCount()
+    ) + config.logLines().takeLast(100)
+    context.getSystemService(ClipboardManager::class.java)
+        .setPrimaryClip(ClipData.newPlainText("Phone Use report", dev.carlospeter.phoneuse.core.Redact.text(report.joinToString("\n"))))
 }

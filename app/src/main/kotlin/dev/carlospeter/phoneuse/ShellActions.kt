@@ -44,7 +44,7 @@ private fun report(job: Job, offset: Long): Output {
     val stderr = job.stderr.read(0, 8000).first
     val result = linkedMapOf<String, Any?>(
         "execution_id" to job.id,
-        "command_id" to Secrets.sha256(job.command).take(16),
+        "command_id" to job.hash.take(16),
         "device_id" to "${Build.MANUFACTURER} ${Build.MODEL} (this phone)",
         "execution_status" to job.status.name.lowercase(),
         "stdout" to stdout,
@@ -110,6 +110,7 @@ private fun DeviceTools.submit(command: String, verify: String, requestId: Strin
 internal fun DeviceTools.shellTools(): List<Tool> = listOf(
     Tool("shell", "Run any command in Android's ADB shell (not root) through Wireless debugging, for what no other action does. " +
         "op=run returns structured results with stdout, stderr and exit_code; long work: background=true, then op=status, wait or cancel. " +
+        "op=wait with offset returns as soon as there is new output, so call it again with next_offset to follow a command. " +
         "Commands can be chained with ; && |. op=environment shows which tools this phone's shell has (usually toybox, not GNU). " +
         "Touch injection (input) and the screen lock are refused. The owner switches this on and approves commands.",
         listOf(
@@ -126,7 +127,7 @@ internal fun DeviceTools.shellTools(): List<Tool> = listOf(
         val op = a.string("op").ifEmpty { "run" }
         val offset = (a.int("offset") ?: 0).toLong()
         fun existing() = app.jobs.get(a.int("job") ?: throw ToolException("bad_arguments", "Give job"))
-            ?: throw ToolException("not_found", "No such job. Jobs are forgotten when the app restarts, so whether that command finished is unknown.")
+            ?: throw ToolException("not_found", "No such job. Only the latest ones are kept.")
         fun ready() {
             full()
             if (!app.config.adbShell) throw ToolException("shell_off", "The owner has not switched on free shell commands (Settings, Wireless debugging).")
@@ -137,7 +138,10 @@ internal fun DeviceTools.shellTools(): List<Tool> = listOf(
                 mapOf("job" to it.id, "status" to it.status.name.lowercase(), "command" to Redact.text(it.command).take(120), "created_at" to time(it.createdAt))
             }))
             "status" -> report(existing(), offset)
-            "wait" -> existing().let { it.await(FOREGROUND_SECONDS); report(it, offset) }
+            "wait" -> existing().let {
+                if (a.int("offset") == null) it.await(FOREGROUND_SECONDS) else it.awaitOutput(offset, FOREGROUND_SECONDS)
+                report(it, offset)
+            }
             "cancel" -> existing().let { app.jobs.cancel(it.id); it.await(10); report(it, offset) }
             "environment" -> {
                 ready()
@@ -153,12 +157,18 @@ internal fun DeviceTools.shellTools(): List<Tool> = listOf(
                 if (command.length + verify.length > ShellPolicy.MAX_LENGTH) throw ToolException("bad_arguments", "command and verify together are limited to ${ShellPolicy.MAX_LENGTH} characters")
                 val requestId = a.string("request_id")
                 // A retry of a request that already ran is answered without asking or running again.
-                val earlier = app.jobs.list().firstOrNull { requestId.isNotEmpty() && it.requestId == requestId && it.command == command }
+                val earlier = app.jobs.list().firstOrNull { requestId.isNotEmpty() && it.requestId == requestId && it.isFor(command) }
                 val job = earlier ?: run {
                     approveShell(command, verify)
                     submit(command, verify, requestId, (a.int("seconds") ?: 30).coerceIn(1, 600))
                 }
-                if (!a.flag("background")) job.await(FOREGROUND_SECONDS)
+                if (!a.flag("background")) try {
+                    job.await(FOREGROUND_SECONDS)
+                } catch (e: InterruptedException) {
+                    // The client cancelled this call, so the command it started stops too.
+                    if (earlier == null) app.jobs.cancel(job.id)
+                    throw e
+                }
                 report(job, offset)
             }
         }

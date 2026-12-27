@@ -49,11 +49,16 @@ class BoundedLog(private val headLimit: Int = 32_000, private val tailLimit: Int
     }
 }
 
-enum class JobStatus { QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT }
+/** [INTERRUPTED] is a job the app's process ended under: how far it got is unknown, and it is never run again by itself. */
+enum class JobStatus { QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT, INTERRUPTED }
 
 class Job internal constructor(
-    val id: Int, val type: String, val command: String, val requestId: String?, val timeoutSeconds: Int, val createdAt: Long
+    val id: Int, val type: String, val command: String, val requestId: String?, val timeoutSeconds: Int, val createdAt: Long,
+    /** A fingerprint of the command as submitted; [command] of a job from an earlier run is redacted. */
+    val hash: String = Secrets.sha256(command)
 ) {
+    fun isFor(other: String) = hash == Secrets.sha256(other)
+
     val stdout = BoundedLog()
     val stderr = BoundedLog()
     @Volatile var status = JobStatus.QUEUED
@@ -89,6 +94,12 @@ class Job internal constructor(
         onCancel?.let { runCatching(it) }
     }
 
+    /** Waits until there is stdout past [offset], the job ends, or [seconds] pass. */
+    fun awaitOutput(offset: Long, seconds: Long) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
+        while (!finished && stdout.total <= offset && System.nanoTime() < end) done.await(200, TimeUnit.MILLISECONDS)
+    }
+
     /** True when the job ended within [seconds]. */
     fun await(seconds: Long): Boolean = done.await(seconds, TimeUnit.SECONDS)
 }
@@ -96,25 +107,64 @@ class Job internal constructor(
 /**
  * Runs long work apart from the request that asked for it. At most [maxRunning] run at once and the rest queue.
  * A request id that was already used returns the earlier job, so a retried request does not run twice.
- * Jobs live in memory: they end with the app's process.
+ * Work ends with the app's process. [save] keeps a record of each job, without its output and with secrets
+ * redacted, so the next run can say what was interrupted and still recognise a retried request.
  */
-class Jobs(private val maxRunning: Int = 2, private val maxActive: Int = 8, private val keep: Int = 30, private val clock: () -> Long = System::currentTimeMillis) {
+class Jobs(
+    private val maxRunning: Int = 2, private val maxActive: Int = 8, private val keep: Int = 30,
+    private val clock: () -> Long = System::currentTimeMillis, saved: String = "", private val save: (String) -> Unit = {}
+) {
     private val jobs = LinkedHashMap<Int, Job>()
     private var next = 1
     private val workers = Executors.newFixedThreadPool(maxRunning) { Thread(it, "phoneuse-job").apply { isDaemon = true } }
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "phoneuse-job-timer").apply { isDaemon = true } }
 
+    init {
+        val records = runCatching { Json.parse(saved) as List<*> }.getOrDefault(emptyList<Any>())
+        for (record in records) runCatching {
+            val r = record as Map<*, *>
+            fun long(key: String) = (r[key] as? Number)?.toLong() ?: 0L
+            val job = Job(long("id").toInt(), r["type"] as String, r["command"] as String, r["request_id"] as? String,
+                long("timeout").toInt(), long("created"), r["hash"] as String)
+            job.startedAt = long("started")
+            job.completedAt = long("completed")
+            job.exitCode = (r["exit"] as? Number)?.toInt()
+            job.status = JobStatus.valueOf(r["status"] as String)
+            job.errorCode = r["error_code"] as? String
+            job.errorMessage = r["error_message"] as? String
+            if (job.status == JobStatus.QUEUED || job.status == JobStatus.RUNNING) {
+                job.status = JobStatus.INTERRUPTED
+                job.errorCode = "interrupted"
+                job.errorMessage = "Phone Use was stopped while this was waiting or running. Check what it changed before running it again."
+            }
+            job.done.countDown()
+            jobs[job.id] = job
+            next = maxOf(next, job.id + 1)
+        }
+    }
+
+    @Synchronized
+    private fun persist() = runCatching {
+        save(Json.write(jobs.values.map {
+            mapOf("id" to it.id, "type" to it.type, "command" to Redact.text(it.command).take(500), "request_id" to it.requestId,
+                "timeout" to it.timeoutSeconds, "created" to it.createdAt, "hash" to it.hash, "status" to it.status.name,
+                "started" to it.startedAt, "completed" to it.completedAt, "exit" to it.exitCode,
+                "error_code" to it.errorCode, "error_message" to it.errorMessage?.let(Redact::text))
+        }))
+    }
+
     /** [work] writes to the job's output and returns the exit code. It throws [ToolException] when it cannot run. */
     @Synchronized
     fun submit(type: String, command: String, requestId: String?, timeoutSeconds: Int, work: (Job) -> Int?): Job {
         if (!requestId.isNullOrBlank()) jobs.values.firstOrNull { it.requestId == requestId }?.let {
-            if (it.command != command || it.type != type) throw ToolException("request_id_reused", "That request_id was used for another command.")
+            if (!it.isFor(command) || it.type != type) throw ToolException("request_id_reused", "That request_id was used for another command.")
             return it
         }
         if (jobs.values.count { !it.finished } >= maxActive) throw ToolException("busy", "Too many commands are running or waiting. Cancel one first.")
         val job = Job(next++, type, command, requestId?.takeIf { it.isNotBlank() }, timeoutSeconds, clock())
         jobs[job.id] = job
         while (jobs.size > keep) jobs.values.firstOrNull { it.finished }?.let { jobs.remove(it.id) } ?: break
+        persist()
         workers.execute { run(job, work) }
         return job
     }
@@ -125,6 +175,7 @@ class Jobs(private val maxRunning: Int = 2, private val maxActive: Int = 8, priv
             if (job.cancelRequested) { job.status = JobStatus.CANCELLED; return }
             job.startedAt = clock()
             job.status = JobStatus.RUNNING
+            persist()
             alarm = timer.schedule({ job.timedOut = true; job.stop() }, job.timeoutSeconds.toLong(), TimeUnit.SECONDS)
             val code = work(job)
             job.exitCode = code
@@ -149,6 +200,7 @@ class Jobs(private val maxRunning: Int = 2, private val maxActive: Int = 8, priv
             if (job.status == JobStatus.TIMED_OUT) { job.errorCode = "timeout"; job.errorMessage = "Stopped after ${job.timeoutSeconds} seconds." }
             if (job.status == JobStatus.CANCELLED) { job.errorCode = "cancelled"; job.errorMessage = "Stopped before it finished." }
             job.completedAt = clock()
+            persist()
             job.done.countDown()
         }
     }

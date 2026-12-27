@@ -5,7 +5,7 @@ package dev.carlospeter.phoneuse.core
  * checked arguments; there is no way to pass a command through.
  */
 object AdbCommands {
-    enum class Read { LIST, FOLDER_SIZES, STAT, FREE_SPACE, PACKAGES, PACKAGE_INFO }
+    enum class Read { LIST, FOLDER_SIZES, STAT, FREE_SPACE, PACKAGES, PACKAGE_INFO, CAT }
     enum class Change { MAKE_FOLDER, COPY, MOVE, DELETE }
 
     private val packageName = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
@@ -27,6 +27,8 @@ object AdbCommands {
 
     fun read(what: Read, target: String): String = when (what) {
         Read.LIST -> "ls -lA ${quote(path(target, true))}"
+        // One byte past the limit, so a longer file is noticed.
+        Read.CAT -> "head -c 200001 ${quote(path(target))}"
         Read.FOLDER_SIZES -> "du -k -d 1 ${quote(path(target, true))}"
         Read.STAT -> "stat -c '%n|%s bytes|%y' ${quote(path(target, true))}"
         Read.FREE_SPACE -> "df -h /data $SHARED"

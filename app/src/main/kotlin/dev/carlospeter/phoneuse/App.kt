@@ -25,7 +25,8 @@ class App : Application() {
     val tasks = MutableStateFlow<List<dev.carlospeter.phoneuse.core.Task>>(emptyList())
     private lateinit var announcer: Announcer
     /** Shell commands, kept apart from the request that started them. */
-    val jobs = dev.carlospeter.phoneuse.core.Jobs()
+    lateinit var jobs: dev.carlospeter.phoneuse.core.Jobs
+        private set
     /** The second screen, shared by the AI's actions and the screen that shows it. */
     val virtual by lazy { VirtualScreen(this) }
 
@@ -33,6 +34,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         config = Config(this)
+        jobs = dev.carlospeter.phoneuse.core.Jobs(saved = config.jobHistory, save = { config.jobHistory = it })
         Ui.load(this)
         channels()
         announcer = Announcer(this)

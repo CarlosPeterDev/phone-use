@@ -25,7 +25,7 @@ internal fun DeviceTools.adbRead(what: AdbCommands.Read, target: String): String
     paused()
     if (!adbReady()) throw ToolException("adb_unavailable", "Wireless debugging is ${adbStatus()}.")
     val command = command { AdbCommands.read(what, target) }
-    if (what in listOf(AdbCommands.Read.LIST, AdbCommands.Read.FOLDER_SIZES, AdbCommands.Read.STAT) &&
+    if (what in listOf(AdbCommands.Read.LIST, AdbCommands.Read.FOLDER_SIZES, AdbCommands.Read.STAT, AdbCommands.Read.CAT) &&
         AdbCommands.path(target, true).startsWith("/sdcard/Android")
     ) ask(ScreenService.running.value, "Look inside other apps' folders:\n${target.take(150)}", "adb-appdata", "reading other apps' folders over Wireless debugging")
     return AdbLink.shell(context, command)

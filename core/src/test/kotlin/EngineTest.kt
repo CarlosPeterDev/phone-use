@@ -14,6 +14,8 @@ fun engine(check: (Boolean, String) -> Unit) {
     check(Updates.latest(rel("v2.5.0-rc.1"), null, "o/r", "2.4.0") == null, "release candidate ignored")
     shell(check)
     jobs(check)
+    recovery(check)
+    cancelling(check)
 
     val secrets = Redact.text("Authorization: Bearer abcdefgh12345678 password=hunter2 --token abc123 \"access_token\":\"zzz999\" https://ab-cd.trycloudflare.com/mcp")
     check(listOf("abcdefgh12345678", "hunter2", "abc123", "zzz999", "ab-cd").none { it in secrets }, "secrets are redacted: $secrets")
@@ -114,4 +116,48 @@ private fun jobs(check: (Boolean, String) -> Unit) {
     jobs.cancelAll()
     check(listOf(one, two, queued).all { it.await(5) && it.status == JobStatus.CANCELLED }, "cancel stops running and queued jobs")
     check(jobs.list().size <= 5, "old jobs are dropped")
+}
+
+private fun recovery(check: (Boolean, String) -> Unit) {
+    var saved = ""
+    val first = Jobs(save = { saved = it })
+    val gate = CountDownLatch(1)
+    val done = first.submit("t", "echo password=hunter2", "r1", 30) { it.stdout.append("private output".toByteArray()); 0 }
+    done.await(5)
+    val hanging = first.submit("t", "sleep", "r2", 30) { gate.await(); 0 }
+    val later = first.submit("t", "read", null, 30) { job -> job.stdout.append("a".toByteArray()); gate.await(); 0 }
+    later.awaitOutput(0, 5)
+    check(!later.finished && later.stdout.total == 1L, "new output is handed back before the job ends")
+    check("hunter2" !in saved && "private output" !in saved, "the saved record has no secrets or output: $saved")
+    val second = Jobs(saved = saved)
+    gate.countDown()
+    check(second.get(done.id)?.status == JobStatus.SUCCEEDED, "a finished job survives a restart")
+    check(second.get(hanging.id)?.status == JobStatus.INTERRUPTED && second.get(hanging.id)!!.finished, "a running job is reported interrupted")
+    var ran = false
+    check(second.submit("t", "echo password=hunter2", "r1", 30) { ran = true; 0 }.id == done.id && !ran, "a retry after a restart does not run again")
+    check(second.submit("t", "new", null, 30) { 0 }.id > later.id, "job numbers are not reused")
+    check(Jobs(saved = "rubbish").list().isEmpty(), "a damaged record is ignored")
+    check(Paths.segments("a//./b c/ملف") == listOf("a", "b c", "ملف") && runCatching { Paths.segments("a/../../b") }.isFailure, "picked-folder paths cannot climb out")
+}
+
+private fun cancelling(check: (Boolean, String) -> Unit) {
+    val started = CountDownLatch(1)
+    val interrupted = CountDownLatch(1)
+    val slow = Tool("slow", "Waits.") {
+        started.countDown()
+        try { Thread.sleep(15_000) } catch (e: InterruptedException) { interrupted.countDown(); throw e }
+        Output("finished")
+    }
+    val dir = kotlin.io.path.createTempDirectory("mcp").toFile()
+    var oauth: String? = null
+    val mcp = Mcp(listOf(slow), OAuth(object : Store { override fun load() = oauth; override fun save(text: String) { oauth = text } }, { null }), TaskTracker({ 60 }, {}), { Secrets.sha256("t") }, { null }, "1")
+    fun post(body: String) = mcp.handle(Request("POST", "/mcp", emptyMap(), mapOf("authorization" to "Bearer t"), body.toByteArray()))
+    var answer = ""
+    val call = Thread { answer = String(post("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"phone","arguments":{"action":"slow"}}}""").body) }
+    call.start()
+    started.await()
+    post("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}""")
+    call.join(5000)
+    check("cancelled" in answer && interrupted.count == 0L, "MCP cancellation stops the running call: ${answer.take(160)}")
+    dir.deleteRecursively()
 }

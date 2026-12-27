@@ -781,7 +781,58 @@ def free_shell():
     check("sdk=" in r.get("stdout", "") and "toybox" in r.get("stdout", ""), "the shell's tools are reported", r.get("stdout", "")[:120])
     err, text, _ = mcp.call("get_capabilities", format="json")
     check(not err and json.loads(text)["capabilities"]["adb_shell"]["status"] == "available", "the capability report is structured", text[:200])
+    r = run(command="sleep 60", background=True, seconds=90, request_id="outlives")
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(3)
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "home")
+    time.sleep(5)
+    send("--es session start")
+    time.sleep(5)
+    s = status()
+    adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
+    mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
+    after = run(op="status", job=r.get("execution_id"))
+    check(after.get("execution_status") == "interrupted", "a command cut off by the app stopping is reported, not rerun", str(after)[:200])
     send("--es shell no --es adb no --es ask yes --es session stop")
+
+
+def picked_folder():
+    """The owner picks a folder in Android's own picker, then the AI works inside it."""
+    adb("shell", "mkdir", "-p", "/sdcard/Documents/Picked")
+    adb("shell", "echo hello > /sdcard/Documents/Picked/note.txt")
+    adb("shell", "am", "start", "-n", PKG + "/dev.carlospeter.phoneuse.MainActivity", "--es", "screen", "status")
+    time.sleep(4)
+    if not check_step(tap_text("Add a folder", exact=True), "the folder picker opens"):
+        return
+    # The picker may open on Recent; go into the folder by the way it offers.
+    if not any(t == "Picked" for t, _, _ in texts()):
+        if not any(t == "Documents" for t, _, _ in texts()):
+            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+            ui_tap("Show roots")
+            for t, x, y in texts():
+                if t.startswith("sdk_") or t.startswith("Android SDK"):
+                    adb("shell", "input", "tap", str(x), str(y))
+                    time.sleep(3)
+                    break
+        tap_text("Documents", scrolls=6, exact=True)
+    tap_text("Picked", scrolls=6, exact=True)
+    tap_text("Use this folder", scrolls=1)
+    tap_text("Allow", scrolls=1, exact=True)
+    shot("picked-folder")
+    send("--es full yes --es session start")
+    time.sleep(5)
+    s = status()
+    adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
+    mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
+    err, text, _ = mcp.call("picked_folders", op="folders")
+    check(not err and text.strip() == "Picked", "the picked folder is listed", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="read", folder="Picked", path="note.txt")
+    check(not err and text.strip() == "hello", "a file in it is read", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="write", folder="Picked", path="new.txt", content="made")
+    check(not err and adb("shell", "cat", "/sdcard/Documents/Picked/new.txt") == "made", "a file is written there", text[:200])
+    err, text, _ = mcp.call("picked_folders", op="read", folder="Picked", path="../note.txt")
+    check(err and "blocked" in text, "a path cannot leave the picked folder", text[:200])
+    send("--es session stop")
 
 
 def check_step(ok, name):
@@ -899,6 +950,14 @@ def main():
     shot("guide-address", "guide:address")
     shot("guide-claude", "guide:claude")
     shot("guide-chatgpt", "guide:chatgpt")
+    shot("status", "status")
+    adb("shell", "wm", "size", "1600x2560")
+    adb("shell", "wm", "density", "320")
+    shot("tablet-status", "status", 6)
+    check(any(t == "Activity" for t, _, _ in texts()), "the status screen draws at tablet size")
+    adb("shell", "wm", "size", "reset")
+    adb("shell", "wm", "density", "reset")
+    time.sleep(3)
 
     if public != "null":
         ok = False
@@ -924,6 +983,8 @@ def main():
     time.sleep(3)
     check(status().get("running") == "false", "session stops")
     navigation()
+    if API >= 34:
+        picked_folder()
     looks()
     update_screens()
     # Only where the test can drive Android's own menus: on the Android 14 image Developer options does not open.

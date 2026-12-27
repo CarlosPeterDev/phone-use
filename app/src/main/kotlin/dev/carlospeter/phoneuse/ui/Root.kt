@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import dev.carlospeter.phoneuse.core.BackStack
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,19 +50,26 @@ fun Root(pages: List<String>, resumes: Int, go: (String) -> Unit, back: () -> Un
     }
     BackHandler(pages.size > 1) { back() }
     UpdatePrompt(screen, go)
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    fun icon(id: String) = when (id) {
+        "home" -> Icons.Filled.Home
+        "activity" -> Icons.Filled.DateRange
+        else -> Icons.Filled.Settings
+    }
     Scaffold(bottomBar = {
-        NavigationBar {
+        if (!wide) NavigationBar {
             tabs.forEach { (id, label) ->
-                val icon = when (id) {
-                    "home" -> Icons.Filled.Home
-                    "activity" -> Icons.Filled.DateRange
-                    else -> Icons.Filled.Settings
-                }
-                NavigationBarItem(BackStack.tab(pages, TABS) == id, { go(id) }, { Icon(icon, null) }, label = { Text(tr(label)) })
+                NavigationBarItem(BackStack.tab(pages, TABS) == id, { go(id) }, { Icon(icon(id), null) }, label = { Text(tr(label)) })
             }
         }
     }) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Row(Modifier.padding(padding).fillMaxSize()) {
+            if (wide) NavigationRail {
+                tabs.forEach { (id, label) ->
+                    NavigationRailItem(BackStack.tab(pages, TABS) == id, { go(id) }, { Icon(icon(id), null) }, label = { Text(tr(label)) })
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
             kept.SaveableStateProvider(screen) { when (screen) {
                 "connect" -> Connect(resumes, go)
                 "activity" -> Activity()
@@ -76,9 +84,11 @@ fun Root(pages: List<String>, resumes: Int, go: (String) -> Unit, back: () -> Un
                 "adb" -> WirelessScreen(resumes, go)
                 "virtual" -> VirtualViewer(go)
                 "rules" -> RulesScreen(go)
+                "status" -> StatusScreen(resumes, go)
                 "lock" -> LockRecoveryScreen(resumes)
                 else -> if (screen.startsWith("guide:")) TutorialScreen(screen.removePrefix("guide:"), go) else Home(resumes, go)
             } }
+            }
         }
     }
 }

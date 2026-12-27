@@ -31,6 +31,9 @@ class Mcp(
     private val calls = RateLimit(300, 60_000, clock)
     private val requests = RateLimit(600, 60_000, clock)
     private val rejected = RateLimit(60, 60_000, clock)
+    /** Calls being answered, by session and request id, so the client can cancel one. */
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Future<*>>()
+    private val answering = ThreadLocal<String>()
     private val workers = Executors.newCachedThreadPool { Thread(it, "phoneuse-tool").apply { isDaemon = true } }
     /** One action at a time, so a second call cannot act while the owner is deciding about the first. */
     private val oneAtATime = java.util.concurrent.Semaphore(1, true)
@@ -129,7 +132,10 @@ class Mcp(
             if (!alive) return rpcError(id, -32001, "Session expired; initialize again", 404)
         }
         if (id == null) {
-            if (method == "notifications/cancelled") gate.cancel()
+            if (method == "notifications/cancelled") {
+                gate.cancel()
+                params["requestId"]?.let { inFlight[requestKey(r, it)]?.cancel(true) }
+            }
             return Response(202)
         }
 
@@ -150,11 +156,18 @@ class Mcp(
                     ?: return result(id, content(misunderstood("Unknown action: ${name.take(60)}")))
                 if (!tool.available()) return result(id, content(failure("not_available", "That action is switched off on the phone or not possible there. Use action device_info to see what is on.")))
                 tool.check(values)?.let { return result(id, content(failure("bad_arguments", "$it\n${describe(tool)}"))) }
-                result(id, content(perform(tool, values)))
+                answering.set(requestKey(r, id))
+                try {
+                    result(id, content(perform(tool, values)))
+                } finally {
+                    answering.remove()
+                }
             }
             else -> rpcError(id, -32601, "Method not found")
         }
     }
+
+    private fun requestKey(r: Request, id: Any) = "${r.header("mcp-session-id").orEmpty()}:${(id as? Number)?.toLong() ?: id}"
 
     /** Runs one action, or holds it when the phone is locked. */
     private fun perform(tool: Tool, values: Map<String, Any?>): Output {
@@ -259,6 +272,7 @@ class Mcp(
         }
         try {
             val job = workers.submit(Callable { tool.run(args) })
+            val key = answering.get()?.also { inFlight[it] = job }
             return try {
                 job.get(tool.timeoutSeconds, TimeUnit.SECONDS)
             } catch (e: TimeoutException) {
@@ -268,9 +282,13 @@ class Mcp(
                 job.cancel(true)
                 Thread.currentThread().interrupt()
                 failure("cancelled", "The action was cancelled")
+            } catch (e: java.util.concurrent.CancellationException) {
+                failure("cancelled", "The client cancelled this call. Check the result before trying again.")
             } catch (e: ExecutionException) {
                 val cause = e.cause
                 if (cause is ToolException) failure(cause.code, cause.message ?: "") else failure("failed", cause?.message ?: "The action failed")
+            } finally {
+                if (key != null) inFlight.remove(key, job)
             }
         } finally {
             if (tool.exclusive && tool.counts) oneAtATime.release()

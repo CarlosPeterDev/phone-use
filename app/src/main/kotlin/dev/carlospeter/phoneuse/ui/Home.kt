@@ -73,6 +73,7 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
             if (missing > 0) Primary(tr("Recommended permissions (%d left)", missing)) { go("permissions") }
             else Link("Permissions", "The recommended ones are allowed") { go("permissions") }
             val why = remember(resumes, virtualOpen) { App.instance.virtual.unavailableReason() }
+            Link("Phone status", "What works now, and folders you picked") { go("status") }
             Link("Virtual screen", when {
                 virtualOpen -> "In use now. Watch it or take over."
                 why == null -> "Ready: a second screen for the AI and you"

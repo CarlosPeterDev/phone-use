@@ -255,7 +255,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     private val path = Param("path", Type.STRING, "File or folder in shared storage, such as Download/a.txt", required = true)
     private val to = Param("to", Type.STRING, "Destination path", required = true)
 
-    fun all(): List<Tool> = (basic() + more() + adbTools() + shellTools() + virtualTools()).map(::route).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
+    fun all(): List<Tool> = (basic() + more() + adbTools() + shellTools() + placeTools() + virtualTools()).map(::route).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
 
     private fun basic(): List<Tool> = listOf(
         Tool("device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
@@ -427,7 +427,14 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             Output(found.joinToString("\n") { it.path + if (it.isDirectory) "/" else "" }.ifEmpty { "Nothing found." })
         },
         Tool("read_file", "Read a text file.", listOf(path)) { a ->
-            val f = file(a.string("path"))
+            val f = file(a.string("path"), mustExist = false)
+            // Android hides other apps' folders from ordinary apps; the shell can read them, if the owner allows.
+            if (!f.canRead() && adbReady() && "/Android/" in f.path) {
+                val text = adbRead(AdbCommands.Read.CAT, f.path)
+                if (text.length > 200_000) throw ToolException("too_large", "Only text files up to 200 KB")
+                return@Tool Output(text)
+            }
+            if (!f.exists()) throw ToolException("not_found", "No such file: ${a.string("path")}")
             if (!f.isFile || f.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB. Use action linux for others.")
             Output(f.readText())
         },

@@ -1085,5 +1085,50 @@ object Arabic {
             "انتهت المهلة"
     )
 
-    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() }
+    private fun part9() = mapOf(
+        "Phone status" to
+            "حالة الهاتف",
+        "What works now, and folders you picked" to
+            "ما يعمل الآن، والمجلدات التي اخترتها",
+        "Connection" to
+            "الاتصال",
+        "The session is stopped." to
+            "الجلسة متوقفة.",
+        "The session is paused." to
+            "الجلسة متوقفة مؤقتًا.",
+        "The session is running." to
+            "الجلسة تعمل.",
+        "The public address answers." to
+            "العنوان العام يستجيب.",
+        "No public address is answering now." to
+            "لا يوجد عنوان عام يستجيب الآن.",
+        "Shell commands: %d running or waiting, %d interrupted" to
+            "أوامر الصدفة: %d تعمل أو تنتظر، %d انقطعت",
+        "Tasks, commands and diagnostics" to
+            "المهام والأوامر والتشخيص",
+        "What the AI can use" to
+            "ما يمكن للذكاء الاصطناعي استخدامه",
+        "Switched off" to
+            "متوقف",
+        "Needs Android 11" to
+            "يحتاج إلى أندرويد 11",
+        "Wireless debugging is off" to
+            "تصحيح الأخطاء اللاسلكي متوقف",
+        "All files access" to
+            "الوصول إلى كل الملفات",
+        "Folders you picked" to
+            "المجلدات التي اخترتها",
+        "With Full control on, the AI can read and change files in these folders. It asks before replacing or deleting, unless you allowed that." to
+            "عند تشغيل التحكم الكامل يمكن للذكاء الاصطناعي قراءة الملفات في هذه المجلدات وتغييرها. ويسألك قبل الاستبدال أو الحذف ما لم تسمح بذلك.",
+        "Remove this folder" to
+            "إزالة هذا المجلد",
+        "Android did not let Phone Use keep access to that folder." to
+            "لم يسمح أندرويد لـ Phone Use بالاحتفاظ بالوصول إلى هذا المجلد.",
+        "Add a folder" to
+            "إضافة مجلد",
+        "interrupted" to
+            "انقطع",
+    )
+
+    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() }
 }

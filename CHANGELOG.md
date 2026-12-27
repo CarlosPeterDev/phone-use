@@ -7,6 +7,9 @@ What's new:
 - Long commands run as jobs with status, output, time limit and Stop.
 - A structured report of what this phone can do right now, for the AI.
 - Diagnostics can be copied as a report with secrets removed.
+- Folders you pick yourself, including an SD card or a cloud app, that the AI can work in.
+- A Phone status screen showing what works right now, and a side bar layout on tablets.
+- The AI can cancel a call, follow a command's output as it arrives, and see which command was interrupted if the app was stopped.
 
 Fixed:
 - The update screen shows only What's New and Fixed, not the whole release description.

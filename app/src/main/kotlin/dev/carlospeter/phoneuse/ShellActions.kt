@@ -129,21 +129,35 @@ internal fun DeviceTools.shellTools(): List<Tool> = listOf(
         val offset = (a.int("offset") ?: 0).toLong()
         fun existing() = app.jobs.get(a.int("job") ?: throw ToolException("bad_arguments", "Give job"))
             ?: throw ToolException("not_found", "No such job. Only the latest ones are kept.")
+        /** Saved output may hold private data, so it is only handed out while the owner still allows the shell. */
+        fun permitted() {
+            full()
+            if (!app.config.adbShell) throw ToolException("shell_off", "The owner has switched off free shell commands.")
+        }
         fun ready() {
             full()
             if (!app.config.adbShell) throw ToolException("shell_off", "The owner has not switched on free shell commands (Settings, Wireless debugging).")
             if (!adbReady()) throw ToolException("adb_unavailable", "Wireless debugging is ${adbStatus()}.")
         }
         when (op) {
-            "list" -> Output(Json.write(app.jobs.list().map {
+            "list" -> permitted().let { Output(Json.write(app.jobs.list().map {
                 mapOf("job" to it.id, "status" to it.status.name.lowercase(), "command" to Redact.text(it.command).take(120), "created_at" to time(it.createdAt))
-            }))
-            "status" -> report(existing(), offset)
+            })) }
+            "status" -> { permitted(); report(existing(), offset) }
             "wait" -> existing().let {
+                permitted()
                 if (a.int("offset") == null) it.await(FOREGROUND_SECONDS) else it.awaitOutput(offset, FOREGROUND_SECONDS)
+                // It may have been switched off while this waited.
+                permitted()
                 report(it, offset)
             }
-            "cancel" -> existing().let { app.jobs.cancel(it.id); it.await(10); report(it, offset) }
+            "cancel" -> existing().let {
+                app.jobs.cancel(it.id)
+                it.await(10)
+                // Stopping is always allowed; reading what it printed is not.
+                if (app.config.fullControl && app.config.adbShell) report(it, offset)
+                else Output(Json.write(mapOf("execution_id" to it.id, "execution_status" to it.status.name.lowercase())))
+            }
             "environment" -> {
                 ready()
                 val job = submit(PROBE, "", "", 30)

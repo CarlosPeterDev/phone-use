@@ -138,11 +138,20 @@ internal fun DeviceTools.placeTools(): List<Tool> = listOf(
                         throw ToolException("failed", "The write could not be verified; nothing was replaced")
                     }
                     if (old != null) {
-                        if (!DocumentsContract.deleteDocument(resolver, uri(old.id))) {
-                            throw ToolException("failed", "The old file could not be removed. The new text is in $name.phoneuse-new")
+                        // The original is only set aside, and removed once the new file has its name.
+                        fun rename(document: Uri, to: String) = runCatching { DocumentsContract.renameDocument(resolver, document, to) }.getOrNull()
+                        val aside = rename(uri(old.id), "$name.phoneuse-old")
+                        if (aside == null) {
+                            runCatching { DocumentsContract.deleteDocument(resolver, made) }
+                            throw ToolException("unsupported", "This storage cannot rename files, so the file was not replaced")
                         }
-                        runCatching { DocumentsContract.renameDocument(resolver, made, name) }.getOrNull()
-                            ?: throw ToolException("failed", "This storage cannot rename files. The new text is in $name.phoneuse-new")
+                        if (rename(made, name) == null) {
+                            val restored = rename(aside, name) != null
+                            runCatching { DocumentsContract.deleteDocument(resolver, made) }
+                            throw ToolException("failed", if (restored) "The new file could not be named; the original is unchanged"
+                                else "The new file could not be named. The original is in $name.phoneuse-old")
+                        }
+                        runCatching { DocumentsContract.deleteDocument(resolver, aside) }
                     }
                     Output("Saved $name in ${root.name}.")
                 }

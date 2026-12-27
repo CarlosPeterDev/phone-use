@@ -53,7 +53,8 @@ internal fun DeviceTools.capabilities(): Map<String, Any?> {
             "screenshot" to if (Build.VERSION.SDK_INT < 30) state("unsupported_android_version", "Needs Android 11") else granted(screenshotsAllowed() && hasService(), "Allow screenshots and screen control"),
             "shared_files" to granted(app.config.fullControl && Storage.allowed(context), "Full control and All files access"),
             "picked_folders" to Places.list(context).let { if (it.isEmpty()) state("permission_required", "The owner picks a folder on the Phone status screen") else granted(app.config.fullControl, "Full control") },
-            "install_apps" to granted(context.packageManager.canRequestPackageInstalls(), "Install unknown apps; Android still asks each time"),
+            "install_apps" to granted(app.config.fullControl && Storage.allowed(context) && context.packageManager.canRequestPackageInstalls(),
+                "Full control, All files access and Install unknown apps; Android still asks each time"),
             "notifications" to granted(PhoneNotifications.allowed(context), "Notification access"),
             "linux" to read {
                 val libraries = context.applicationInfo.nativeLibraryDir

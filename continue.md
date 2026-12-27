@@ -6,12 +6,14 @@ policy), `core/ReleaseSections.kt`, `core/SafeFiles.kt`, `core/Redact.kt`, `Capa
 Decisions: the owner asked for free shell commands, replacing "no free shell"; it is off by default, asks even when
 "ask before risky actions" is off, refuses `input`/lock/own-permission commands, and jobs are cancelled when an
 approval card appears. The string checks are a guard, not a security boundary.
-Not done from the 2.5 brief: automatic fallback between execution layers, MCP cancellation of jobs, streaming
-transports, job recovery after process death, multiple ADB devices (only this phone), SAF location picking, redesigned
-dashboard and tablet layouts, new real-device tests.
-Tested (run 52063319986, before the README edit): 192 core checks, lint, signing; emulator pass/fail
-29: 127/0, 34: 152/0, 35: 173/0, the free shell over a real pairing on 35. No physical device.
-Waiting: the owner's approval to merge PR #2 and publish v2.5.0 (Build workflow on main, version v2.5.0).
+Also added: MCP `notifications/cancelled` stops the call (queued or running); job records survive a restart as
+`interrupted`; `op=wait` with `offset`; `picked_folders` (`Places.kt`, SAF); Phone status screen; tablet rail.
+Codex review on PR #2: findings fixed in commits bb83c86, 8584982 and the one after.
+Not done from the 2.5 brief: automatic fallback between execution layers (only listing and reading other apps'
+folders falls back to ADB), server streaming (the tunnel carries no SSE; clients ask again), multiple ADB devices
+(Phone Use pairs only with its own phone), new README screenshots of every screen, any real-device test.
+Tested (run 52135267263, commit 8584982): build, lint, signing, all emulator checks on 29/34/35. No physical device.
+The owner approved merging PR #2 and publishing v2.5.0 (2026-12-27).
 
 
 ## State

@@ -777,6 +777,13 @@ def free_shell():
     for command in ("input tap 1 1", "locksettings clear --old 1", "pm grant dev.carlospeter.phoneuse.dev x"):
         err, text, _ = mcp.call("shell", command=command)
         check(err and "refused" in text, "refused: " + command, text[:80])
+    send("--es shell no")
+    time.sleep(1)
+    for op in ("status", "list"):
+        err, text, _ = mcp.call("shell", op=op, job=1)
+        check(err and "shell_off" in text, "saved results are closed when the shell is switched off: " + op, text[:80])
+    send("--es shell yes")
+    time.sleep(1)
     r = run(op="environment")
     check("sdk=" in r.get("stdout", "") and "toybox" in r.get("stdout", ""), "the shell's tools are reported", r.get("stdout", "")[:120])
     err, text, _ = mcp.call("get_capabilities", format="json")

@@ -70,6 +70,8 @@ flowchart TD
 - **Focused update screen:** only What's New and Fixed.
 - **Safer files:** replacing and copying never leaves half a file.
 - **Capability report:** the AI can ask what this phone can actually do right now.
+- **Picked folders:** choose folders with Android's own picker and the AI can work in them.
+- **Phone status:** one screen for what works now, with a side bar layout on tablets.
 
 [Read the release notes](https://github.com/CarlosPeterDev/phone-use/releases/latest).
 
@@ -185,6 +187,7 @@ Your AI sees one tool named `phone` with an `action` argument.
 | **Files · optional full control** | `list_files`, `find_files`, `read_file`, `write_file`, `make_folder`, `move`, `copy`, `delete`, `open_file` |
 | **Advanced · optional full control** | `install_app`, `uninstall_app`, `linux`, `job` |
 | **ADB · Wireless debugging** | `adb` (fixed queries), `virtual_display`, `shell` (free commands) |
+| **Picked folders · optional full control** | `picked_folders` |
 | **Session** | `get_capabilities`, `get_task_status`, `log`, `request_access`, `lock_device`, `unlock_device` |
 
 ### Optional full control
@@ -221,7 +224,7 @@ For what no other action can do, the AI can write its own command. It needs **An
 ```
 
 - The reply has `stdout`, `stderr`, `exit_code`, times, `timed_out`, `cancelled` and an error code. An exit code of 0 does not prove the goal was reached; `verify` runs a second command to check.
-- Time limit 30 s by default, up to 600. Two commands run at once; the rest wait. Jobs are forgotten when the app restarts.
+- Time limit 30 s by default, up to 600. Two commands run at once; the rest wait. `op=wait` with `offset` returns when there is new output. After the app is stopped, unfinished commands show as `interrupted` and are not run again.
 - A command is limited to 500 characters so the whole of it fits on the approval card. Commands that look destructive are approved under a separate rule.
 - Touch and key injection, the screen lock, and Phone Use's own permissions are refused.
 - Running commands are stopped when you Pause or Stop, and whenever the phone asks you to approve something.
@@ -247,6 +250,14 @@ When a task ends, Phone Use can send a notification with sound and optionally sp
 - **Pause** and **Stop** are available from the app or its notification.
 - Actions are recorded in the on-device activity log.
 - Screenshots are off until you allow them, and stay allowed until you switch them off.
+
+## Phone status and tablets
+
+<div align="center">
+  <img src="docs/screenshots/status.png" width="200" alt="Phone status screen listing what the AI can use">
+  <img src="docs/screenshots/tablet-status.png" width="360" alt="Phone status screen at tablet size with a side bar">
+  <br><sub>Emulator screenshots.</sub>
+</div>
 
 ## Updates
 

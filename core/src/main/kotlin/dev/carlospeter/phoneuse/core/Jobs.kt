@@ -23,27 +23,44 @@ class BoundedLog(private val headLimit: Int = 32_000, private val tailLimit: Int
         }
     }
 
-    /** At most [limit] bytes from [offset] on, and the offset to ask for next. */
+    /** At most [limit] bytes from [offset] on, never splitting a UTF-8 character, and the offset to ask for next. */
     @Synchronized
     fun read(offset: Long = 0, limit: Int = 24_000): Pair<String, Long> {
         var at = offset.coerceIn(0, total)
         val tailStart = total - tail.size
+        val whole = tailStart <= head.size
+        val first = if (whole) head + tail else head
         val out = StringBuilder()
-        if (at < head.size) {
-            val end = minOf(head.size.toLong(), at + limit)
-            out.append(String(head, at.toInt(), (end - at).toInt()))
-            at = end
+        var left = limit
+        fun take(from: ByteArray, start: Int): Int {
+            var end = minOf(from.size, start + left)
+            var lead = end - 1
+            while (lead >= start && from[lead].toInt() and 0xC0 == 0x80) lead--
+            if (lead >= start) {
+                val b = from[lead].toInt() and 0xFF
+                val needs = when { b >= 0xF0 -> 4; b >= 0xE0 -> 3; b >= 0xC0 -> 2; else -> 1 }
+                if (lead + needs > end) end = lead
+            }
+            out.append(String(from, start, end - start))
+            left -= end - start
+            return end
         }
-        if (at >= head.size && at < tailStart) {
-            out.append("\n[… ${tailStart - at} bytes not kept …]\n")
-            at = tailStart
+        if (at < first.size) {
+            val reachesGap = !whole && at + left >= head.size
+            at = take(first, at.toInt()).toLong()
+            // A character cut by the dropped middle can never be completed.
+            if (reachesGap) at = head.size.toLong()
         }
-        val left = limit - (at - offset.coerceIn(0, total)).coerceAtMost(limit.toLong()).toInt()
-        if (at >= tailStart && at < total && left > 0) {
-            val from = (at - tailStart).toInt()
-            val count = minOf(tail.size - from, left)
-            out.append(String(tail, from, count))
-            at += count
+        if (!whole) {
+            if (at >= head.size && at < tailStart) {
+                out.append("\n[… ${tailStart - at} bytes not kept …]\n")
+                at = tailStart
+            }
+            if (at >= tailStart && at < total && left > 0) {
+                var from = (at - tailStart).toInt()
+                while (from < tail.size && tail[from].toInt() and 0xC0 == 0x80) from++
+                at = tailStart + take(tail, from)
+            }
         }
         return out.toString() to at
     }

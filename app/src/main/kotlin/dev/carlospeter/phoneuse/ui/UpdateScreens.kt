@@ -102,7 +102,8 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
             if (!context.packageManager.canRequestPackageInstalls()) Note("Android first needs your permission to install apps from Phone Use. The button below opens that page.", Warn)
             else if (Updater.installing(context) == pendingVersion) Note("Not installed yet. If you cancelled Android's installer, you can install it any time.")
             Primary("Install update") { Updater.install(context) }
-            Secondary("Delete download") { Updater.delete(context); changes++ }
+            // Not while a newer one is downloading into the same place.
+            if (info?.state != WorkInfo.State.RUNNING && info?.state != WorkInfo.State.ENQUEUED) Secondary("Delete download") { Updater.delete(context); changes++ }
         }
         if (info != null && downloading) Panel("Downloading") {
             val percent = info.progress.getInt("percent", 0)

@@ -167,6 +167,16 @@ private fun queued(check: (Boolean, String) -> Unit) {
 }
 
 private fun limits(check: (Boolean, String) -> Unit) {
+    check(ShellPolicy.destructive("r\\\nm -rf /sdcard/x") && ShellPolicy.destructive("r\\m a"), "a split command name is still a change")
+    val text = "aé€😀".repeat(50)
+    for ((head, tail) in listOf(4000 to 4000, 7 to 4000)) {
+        val log = BoundedLog(head, tail)
+        text.toByteArray().forEach { log.append(byteArrayOf(it)) }
+        var at = 0L
+        val got = StringBuilder()
+        while (at < log.total) { val (part, next) = log.read(at, 9); if (next == at) break; got.append(part); at = next }
+        check(got.toString() == text, "pages never split a character ($head)")
+    }
     for (bad in listOf("cmd lock_settings clear --old 1", "service call lock_settings 1", "eval input tap 1 1", "eval 'input tap 1 1'", "command input tap 1 1", "xargs input tap")) {
         check(ShellPolicy.refusal(bad) != null, "refused: $bad")
     }

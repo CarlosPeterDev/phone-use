@@ -67,5 +67,7 @@ object ShellPolicy {
     }
 
     /** Whether the command looks as if it deletes, stops or changes something, so it is asked about separately. */
-    fun destructive(command: String): Boolean = destructive.containsMatchIn(command)
+    fun destructive(command: String): Boolean =
+        // The shell joins a continued line and drops escaping backslashes before it reads the name.
+        destructive.containsMatchIn(command.replace("\\\n", "").replace("\\", ""))
 }

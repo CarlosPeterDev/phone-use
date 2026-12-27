@@ -8,7 +8,7 @@ Decisions: the owner asked for free shell commands, replacing "no free shell"; i
 approval card appears. The string checks are a guard, not a security boundary.
 Also added: MCP `notifications/cancelled` stops the call (queued or running); job records survive a restart as
 `interrupted`; `op=wait` with `offset`; `picked_folders` (`Places.kt`, SAF); Phone status screen; tablet rail.
-Codex review on PR #2: findings fixed in commits bb83c86, 8584982 and the one after.
+Codex review on PR #2: five rounds of findings fixed; check the PR for any raised after the last commit.
 Not done from the 2.5 brief: automatic fallback between execution layers (only listing and reading other apps'
 folders falls back to ADB), server streaming (the tunnel carries no SSE; clients ask again), multiple ADB devices
 (Phone Use pairs only with its own phone), new README screenshots of every screen, any real-device test.

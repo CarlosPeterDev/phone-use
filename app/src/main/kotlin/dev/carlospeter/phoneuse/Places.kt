@@ -28,15 +28,18 @@ object Places {
     fun list(context: Context): List<Folder> {
         val trees = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }
             .sortedBy { it.persistedTime }.map { it.uri }
-        val used = HashMap<String, Int>()
+        val used = HashSet<String>()
         return trees.map { tree ->
             val id = DocumentsContract.getTreeDocumentId(tree)
             val shown = runCatching {
                 context.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, id), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull() ?: id.substringAfterLast(':').ifEmpty { "Folder" }
-            val count = used.merge(shown, 1, Int::plus)!!
-            Folder(if (count == 1) shown else "$shown ($count)", tree)
+            // Unique even when a folder's real name looks like a numbered one.
+            var label = shown
+            var number = 1
+            while (!used.add(label)) label = "$shown (${++number})"
+            Folder(label, tree)
         }
     }
 
@@ -44,7 +47,8 @@ object Places {
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
         val found = mutableListOf<Entry>()
         context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use {
-            while (it.moveToNext() && found.size < 2000) {
+            while (it.moveToNext()) {
+                if (found.size >= 20_000) throw ToolException("too_large", "That folder has more than 20,000 items")
                 found += Entry(it.getString(0), it.getString(1) ?: continue, it.getString(2) == Document.MIME_TYPE_DIR, it.getLong(3))
             }
         } ?: throw ToolException("failed", "The folder's storage provider did not answer")

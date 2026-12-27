@@ -271,8 +271,10 @@ class Mcp(
             return failure("busy", "Another action is still running. Send one action at a time and wait for its result, or use run_sequence.")
         }
         try {
-            val job = workers.submit(Callable { tool.run(args) })
+            val job = java.util.concurrent.FutureTask(Callable { tool.run(args) })
+            // Registered before it can start, so a cancellation can never arrive too early to find it.
             val key = answering.get()?.also { inFlight[it] = job }
+            workers.execute(job)
             return try {
                 job.get(tool.timeoutSeconds, TimeUnit.SECONDS)
             } catch (e: TimeoutException) {

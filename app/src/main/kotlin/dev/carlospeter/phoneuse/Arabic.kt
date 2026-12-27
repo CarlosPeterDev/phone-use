@@ -1034,5 +1034,56 @@ object Arabic {
             "إظهار شاشة الذكاء الاصطناعي"
     )
 
-    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() }
+    private fun part8() = mapOf(
+        "What's New" to
+            "ما الجديد",
+        "Fixed" to
+            "الإصلاحات",
+        "Release notes are unavailable for this version." to
+            "ملاحظات هذا الإصدار غير متاحة.",
+        "Nothing listed for this version." to
+            "لا شيء مذكور لهذا الإصدار.",
+        "Update installed: you are on %s." to
+            "تم تثبيت التحديث: أنت على الإصدار %s.",
+        "Version %s is downloaded and verified. It stays here until you install or delete it." to
+            "تم تنزيل الإصدار %s والتحقق منه. يبقى هنا حتى تثبته أو تحذفه.",
+        "Android first needs your permission to install apps from Phone Use. The button below opens that page." to
+            "يحتاج Android أولاً إلى إذنك لتثبيت التطبيقات من Phone Use. الزر أدناه يفتح تلك الصفحة.",
+        "Not installed yet. If you cancelled Android's installer, you can install it any time." to
+            "لم يُثبت بعد. إذا ألغيت مُثبّت Android يمكنك التثبيت في أي وقت.",
+        "Paused: waiting for a network. It carries on where it stopped." to
+            "متوقف مؤقتاً: في انتظار الشبكة. يُستأنف من حيث توقف.",
+        "Verification failed: %s" to
+            "فشل التحقق: %s",
+        "Open the release page on GitHub" to
+            "فتح صفحة الإصدار على GitHub",
+        "Free shell commands" to
+            "أوامر الصدفة الحرة",
+        "The AI writes its own ADB commands. You are asked before they run." to
+            "يكتب الذكاء الاصطناعي أوامر ADB بنفسه، وتُسأل قبل تنفيذها.",
+        "A virtual display, and fixed file and app queries (those also need Full control). Reading other apps' folders asks you first." to
+            "شاشة افتراضية واستعلامات ثابتة عن الملفات والتطبيقات (تحتاج أيضاً إلى التحكم الكامل). قراءة مجلدات التطبيقات الأخرى تستأذنك أولاً.",
+        "A shell can do almost anything you can do with a computer connected to this phone, including things your other rules stop. Read each command before you allow it, and think twice about Always allow." to
+            "تستطيع الصدفة فعل ما يمكنك فعله تقريباً من حاسوب متصل بالهاتف، ومنه أشياء تمنعها قواعدك الأخرى. اقرأ كل أمر قبل السماح به، وفكّر جيداً قبل السماح دائماً.",
+        "Shell commands" to
+            "أوامر الصدفة",
+        "Stop command" to
+            "إيقاف الأمر",
+        "Copy diagnostic report" to
+            "نسخ تقرير التشخيص",
+        "queued" to
+            "في الانتظار",
+        "running" to
+            "قيد التنفيذ",
+        "succeeded" to
+            "نجح",
+        "failed" to
+            "فشل",
+        "cancelled" to
+            "أُلغي",
+        "timed out" to
+            "انتهت المهلة"
+    )
+
+    val words: Map<String, String> by lazy { part0() + part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() }
 }

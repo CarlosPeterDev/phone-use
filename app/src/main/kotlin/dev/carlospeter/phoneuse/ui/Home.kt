@@ -40,7 +40,7 @@ internal fun Home(resumes: Int, go: (String) -> Unit) {
                 Buttons(
                     (if (session.paused) "Resume" else "Pause") to {
                         // Pausing also drops anything waiting for an unlock.
-                        if (!session.paused) App.instance.gate.cancel()
+                        if (!session.paused) { App.instance.gate.cancel(); App.instance.jobs.cancelAll() }
                         BridgeService.state.update { it.copy(paused = !it.paused) }
                     },
                     "Stop" to { BridgeService.stop(context) }

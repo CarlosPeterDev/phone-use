@@ -208,6 +208,7 @@ class BridgeService : Service() {
         app.gate.cancel()
         app.tracker.stop()
         linux?.stopAll()
+        app.jobs.cancelAll()
         app.virtual.let { screen -> thread { screen.close() } }
         state.value = Session()
         if (app.config.wantRunning) {

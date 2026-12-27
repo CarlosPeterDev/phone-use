@@ -18,11 +18,13 @@ import android.content.ClipboardManager
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
 import dev.carlospeter.phoneuse.core.AdbCommands
 import dev.carlospeter.phoneuse.core.Decision
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
 import dev.carlospeter.phoneuse.core.Rules
+import dev.carlospeter.phoneuse.core.SafeFiles
 import dev.carlospeter.phoneuse.core.Sensitive
 import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
@@ -80,13 +82,15 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     internal fun front(s: ScreenService) = s.root()?.packageName?.toString() ?: ""
 
     /** [rule] and [title] name the kind of action, for the owner's Allow, Ask and Never rules. */
-    internal fun ask(s: ScreenService?, what: String, rule: String, title: String, fallback: Decision = Decision.ASK) {
-        when (Rules.decide(app.config.rule(rule), app.config.askFirst, fallback)) {
+    internal fun ask(s: ScreenService?, what: String, rule: String, title: String, fallback: Decision = Decision.ASK, always: Boolean = false) {
+        when (Rules.decide(app.config.rule(rule), always || app.config.askFirst, fallback)) {
             Decision.ALLOW -> return
             Decision.NEVER -> throw ToolException("never_allowed", "The owner never allows $title. Do not try another way; tell the user.")
             Decision.ASK -> {}
         }
         if (s == null) throw ToolException("accessibility_off", "This needs the owner's approval, which needs screen control")
+        // Nothing that is still running may be able to answer the question for the owner.
+        app.jobs.cancelAll()
         when (s.confirm(what, title)) {
             ScreenService.Answer.DENY -> throw ToolException("denied", "The owner did not allow this. Do not retry it; ask the user.")
             ScreenService.Answer.ALWAYS -> {
@@ -226,6 +230,12 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         return f
     }
 
+    private fun safely(change: () -> Unit) = try {
+        change()
+    } catch (e: IOException) {
+        throw ToolException("failed", e.message ?: "The file could not be written")
+    }
+
     private fun describe(f: File) = if (f.isDirectory) "${f.name}/" else "${f.name} (${f.length()} bytes)"
 
     internal fun shared(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
@@ -245,7 +255,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     private val path = Param("path", Type.STRING, "File or folder in shared storage, such as Download/a.txt", required = true)
     private val to = Param("to", Type.STRING, "Destination path", required = true)
 
-    fun all(): List<Tool> = (basic() + more() + adbTools() + virtualTools()).map(::route).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
+    fun all(): List<Tool> = (basic() + more() + adbTools() + shellTools() + virtualTools()).map(::route).onEach { it.needsUnlock = it.name in NEEDS_UNLOCK }
 
     private fun basic(): List<Tool> = listOf(
         Tool("device_info", "Phone model, Android version, battery, screen size and which capabilities are on.") {
@@ -426,7 +436,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val f = file(a.string("path"), mustExist = false)
             if (f.exists() && !a.flag("append")) ask(ScreenService.running.value, "Replace the file ${f.name}", "replace", "replacing files")
             f.parentFile?.mkdirs()
-            if (a.flag("append")) f.appendText(a.string("content")) else f.writeText(a.string("content"))
+            if (a.flag("append")) f.appendText(a.string("content")) else safely { SafeFiles.write(f, a.string("content")) }
             Output("Saved ${f.path}.")
         },
         Tool("make_folder", "Create a folder.", listOf(path)) { a ->
@@ -443,11 +453,11 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             if (!from.renameTo(target)) throw ToolException("failed", "Could not move it. Use copy, then delete.")
             Output("Moved to ${target.path}.")
         },
-        Tool("copy", "Copy a file or folder.", listOf(path, to), timeoutSeconds = 90) { a ->
+        Tool("copy", "Copy a file or folder; every file is checked and nothing partial is left.", listOf(path, to), timeoutSeconds = 90) { a ->
             val from = file(a.string("path"))
             val target = file(a.string("to"), mustExist = false)
             if (target.exists() || target.path.startsWith(from.path + "/")) throw ToolException("exists", "The destination must be new and outside the source")
-            if (!from.copyRecursively(target)) throw ToolException("failed", "Could not copy all of it")
+            safely { SafeFiles.copy(from, target) }
             Output("Copied to ${target.path}.")
         },
         Tool("delete", "Delete a file or folder.", listOf(path), timeoutSeconds = 60) { a ->

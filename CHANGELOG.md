@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.0
+
+What's new:
+- Free ADB shell commands over Wireless debugging, for what no other action can do. Off until you switch it on, and you approve commands on the phone.
+- Long commands run as jobs with status, output, time limit and Stop.
+- A structured report of what this phone can do right now, for the AI.
+- Diagnostics can be copied as a report with secrets removed.
+
+Fixed:
+- The update screen shows only What's New and Fixed, not the whole release description.
+- A downloaded update is no longer deleted when a newer download starts and fails.
+- Replacing a file and copying files or folders can no longer leave half a file behind.
+- Passwords, tokens and tunnel addresses are removed from the app's log.
+
 ## 2.4.0
 
 What's new:

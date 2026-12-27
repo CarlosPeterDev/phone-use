@@ -38,17 +38,18 @@ object Updater {
     private fun prefs(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private fun folder(context: Context) = File(context.filesDir, "updates").apply { mkdirs() }
 
-    /** The newest release above this version, or null. Throws when GitHub cannot be asked. */
-    fun check(context: Context): Update? {
+    /** A GitHub API reply, answered from the saved copy when nothing changed. Null when there is no release. */
+    private fun get(context: Context, url: String, key: String): String? {
         val p = prefs(context)
-        val c = open(Updates.listUrl(BuildConfig.UPDATE_REPO))
-        p.getString("etag", null)?.let { c.setRequestProperty("If-None-Match", it) }
-        val body = try {
+        val c = open(url)
+        p.getString("$key-etag", null)?.takeIf { p.contains(key) }?.let { c.setRequestProperty("If-None-Match", it) }
+        return try {
             when (c.responseCode) {
-                304 -> p.getString("body", "[]")!!
+                304 -> p.getString(key, null)
                 200 -> c.inputStream.bufferedReader().readText().also {
-                    p.edit().putString("etag", c.getHeaderField("ETag")).putString("body", it).apply()
+                    p.edit().putString("$key-etag", c.getHeaderField("ETag")).putString(key, it).apply()
                 }
+                404 -> null.also { p.edit().remove(key).remove("$key-etag").apply() }
                 403, 429 -> {
                     val reset = c.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
                     val when_ = reset?.let { " after " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it * 1000)) }.orEmpty()
@@ -59,13 +60,29 @@ object Updater {
         } finally {
             c.disconnect()
         }
-        return parse(body)
     }
 
-    private fun parse(body: String) = Updates.parseList(body, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+    private val current get() = BuildConfig.VERSION_NAME.removeSuffix("-dev")
+
+    /** The newest stable release above this version, or null. Throws when GitHub cannot be asked. */
+    fun check(context: Context): Update? {
+        val latest = get(context, Updates.latestUrl(BuildConfig.UPDATE_REPO), "latest") ?: return null
+        if (Updates.latest(latest, null, BuildConfig.UPDATE_REPO, current) == null) return null
+        // Versions in between are extra; failing to list them must not hide the update.
+        val list = runCatching { get(context, Updates.listUrl(BuildConfig.UPDATE_REPO), "list") }.getOrNull()
+        return Updates.latest(latest, list, BuildConfig.UPDATE_REPO, current)
+    }
 
     /** What the last successful check found, for showing at once and when offline. */
-    fun remembered(context: Context): Update? = prefs(context).getString("body", null)?.let(::parse)
+    fun remembered(context: Context): Update? = prefs(context).getString("latest", null)
+        ?.let { Updates.latest(it, prefs(context).getString("list", null), BuildConfig.UPDATE_REPO, current) }
+
+    /** The version of the downloaded update, or null when none is waiting. */
+    fun pendingVersion(context: Context): String? =
+        pending(context)?.let { context.packageManager.getPackageArchiveInfo(it.path, 0)?.versionName }
+
+    /** The version whose installer was last opened, so the app can say whether it was installed. */
+    fun installing(context: Context): String? = prefs(context).getString("installing", null)
 
     fun dismissed(context: Context): String? = prefs(context).getString("dismissed", null)
 
@@ -83,7 +100,7 @@ object Updater {
     fun pending(context: Context): File? {
         val file = File(folder(context), "update.apk")
         if (!file.exists()) return null
-        val apk = context.packageManager.getPackageArchiveInfo(file.path, 0) ?: return null
+        val apk = context.packageManager.getPackageArchiveInfo(file.path, 0) ?: run { file.delete(); return null }
         val mine = context.packageManager.getPackageInfo(context.packageName, 0)
         if (apk.longVersionCode < mine.longVersionCode || apk.versionName == mine.versionName) {
             file.delete()
@@ -110,7 +127,9 @@ object Updater {
     internal fun fetch(context: Context, progress: (Int) -> Unit) {
         val update = check(context) ?: return
         val part = File(folder(context), "${update.tag.filter { it.isLetterOrDigit() || it == '.' || it == '-' }}.part")
-        folder(context).listFiles()?.filter { it != part }?.forEach { it.delete() }
+        // A verified download that is waiting stays until the newer one has been verified too.
+        folder(context).listFiles()?.filter { it != part && it.name.endsWith(".part") }?.forEach { it.delete() }
+        if (folder(context).usableSpace < update.size - part.length() + 20_000_000) throw IOException("Not enough free storage for the update")
         val c = open(update.apkUrl)
         if (part.length() > 0) c.setRequestProperty("Range", "bytes=${part.length()}-")
         try {
@@ -158,7 +177,8 @@ object Updater {
             refuse("The download is not signed with the same official key as this app")
         }
         if (apk!!.longVersionCode < mine.longVersionCode) refuse("The download is older than this app")
-        part.renameTo(File(folder(context), "update.apk"))
+        if (apk.versionName != update.version.run { "$major.$minor.$patch" }) refuse("The download is not the version the release announced")
+        if (!part.renameTo(File(folder(context), "update.apk"))) throw IOException("The download could not be saved")
     }
 
     private fun checksum(update: Update): String? {
@@ -182,6 +202,7 @@ object Updater {
             )
             return
         }
+        prefs(context).edit().putString("installing", pendingVersion(context)).apply()
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
         context.startActivity(
             Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -244,7 +265,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : Worker(contex
             Result.success()
         } catch (e: SecurityException) {
             Updater.notify(applicationContext, "Update refused", e.message ?: "It failed verification")
-            Result.failure(workDataOf("error" to e.message))
+            Result.failure(workDataOf("error" to e.message, "refused" to true))
         } catch (e: IOException) {
             if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to e.message))
         }

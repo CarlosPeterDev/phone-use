@@ -60,6 +60,8 @@ class Config(context: Context) {
     var askFirst by flag("askFirst", true)
     /** Whether the AI may use Wireless debugging, on top of pairing. Off until the owner switches it on. */
     var adbAccess by flag("adbAccess")
+    /** Commands written by the AI, in the ADB shell. Off until the owner switches it on. */
+    var adbShell by flag("adbShell")
 
     /** The owner's rules for kinds of action: id to decision and title. */
     val rules: Map<String, Pair<Decision, String>>
@@ -131,6 +133,7 @@ class Config(context: Context) {
 
     @Synchronized
     fun log(message: String) {
+        @Suppress("NAME_SHADOWING") val message = dev.carlospeter.phoneuse.core.Redact.text(message)
         val line = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + "  " + message.replace('\n', ' ').take(200)
         android.util.Log.i("PhoneUse", message.take(200))
         prefs.edit().putString("log", (logLines() + line).takeLast(200).joinToString("\n")).apply()

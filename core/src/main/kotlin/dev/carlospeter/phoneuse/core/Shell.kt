@@ -45,8 +45,8 @@ object ShellPolicy {
 
     private val input = Regex("$START(?:cmd\\s+input|input|sendevent|uinput|monkey)(?=\\s|$)")
     private val destructive = Regex(
-        "$START(?:rm|rmdir|unlink|dd|truncate|shred|mkfs\\S*|wipe|format|reboot|mv|setprop|svc|kill|killall|pkill)(?=\\s|$)" +
-            "|\\bpm\\s+(?:uninstall|clear|disable|disable-user|hide|suspend|revoke|reset-permissions)\\b" +
+        "$START(?:rm|rmdir|unlink|mkdir|touch|cp|ln|chmod|chown|chgrp|tee|install|dd|truncate|shred|mkfs\\S*|wipe|format|reboot|mv|setprop|svc|kill|killall|pkill)(?=\\s|$)" +
+            "|\\bsed\\s+(?:\\S+\\s+)*-i|\\bam\\s+(?:force-stop|kill|kill-all)\\b|\\bpm\\s+(?:install|grant|enable|uninstall|clear|disable|disable-user|hide|suspend|revoke|reset-permissions)\\b" +
             "|\\b(?:cmd\\s+package)\\s+(?:uninstall|clear|disable)\\b|\\bsettings\\s+(?:put|delete|reset)\\b" +
             "|\\bfind\\b.*\\s-(?:delete|exec)\\b|(?<!>)>>?(?![>&]|\\s*/dev/null)"
     )

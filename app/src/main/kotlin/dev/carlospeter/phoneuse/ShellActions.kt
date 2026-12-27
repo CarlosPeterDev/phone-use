@@ -41,7 +41,8 @@ private fun time(millis: Long): String? = if (millis == 0L) null else
 
 private fun report(job: Job, offset: Long): Output {
     val (stdout, next) = job.stdout.read(offset)
-    val stderr = job.stderr.read(0, 8000).first
+    // The end of a long error stream is what says what went wrong.
+    val stderr = job.stderr.read(maxOf(0L, job.stderr.total - 8000), 8000).first
     val result = linkedMapOf<String, Any?>(
         "execution_id" to job.id,
         "command_id" to job.hash.take(16),

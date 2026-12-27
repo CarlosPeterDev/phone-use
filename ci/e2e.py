@@ -792,7 +792,8 @@ def free_shell():
     adb("forward", "tcp:8765", "tcp:" + s.get("port", "8765"))
     mcp = Client("http://127.0.0.1:8765", s.get("token", ""))
     after = run(op="status", job=r.get("execution_id"))
-    check(after.get("execution_status") == "interrupted", "a command cut off by the app stopping is reported, not rerun", str(after)[:200])
+    check(after.get("execution_status") == "interrupted", "a command cut off by the app stopping is reported, not rerun",
+          str(after)[:200] + " " + mcp.call("shell", op="list")[1][:300])
     send("--es shell no --es adb no --es ask yes --es session stop")
 
 

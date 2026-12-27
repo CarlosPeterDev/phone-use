@@ -91,7 +91,9 @@ class Config(context: Context) {
         .putStringSet("rules", rules.map { "${it.key}\t${it.value.first.name}\t${it.value.second}" }.toSet()).apply()
 
     /** Records of shell commands, without their output, so an interrupted one can be reported. */
-    var jobHistory by string("jobs")
+    var jobHistory: String
+        get() = prefs.getString("jobs", "") ?: ""
+        set(value) { prefs.edit().putString("jobs", value).commit() }
     var oauthState by string("oauth", "{}")
     var taskHistory by string("tasks", "[]")
     var lastUrl by string("lastUrl")

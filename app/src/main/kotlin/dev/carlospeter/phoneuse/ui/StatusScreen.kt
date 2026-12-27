@@ -27,8 +27,8 @@ private fun rows(context: Context): List<Item> {
     fun on(value: Boolean) = if (value) "Ready" else "Switched off"
     return listOf(
         Item("Screen control", on(can.accessibility), can.accessibility, "permissions"),
-        Item("Screenshots", if (Build.VERSION.SDK_INT < 30) "Needs Android 11" else on(config.screenshots),
-            Build.VERSION.SDK_INT >= 30 && config.screenshots && can.accessibility, "home"),
+        Item("Screenshots", if (Build.VERSION.SDK_INT < 30) "Needs Android 11" else on(config.screenshots || can.full),
+            Build.VERSION.SDK_INT >= 30 && (config.screenshots || can.full) && can.accessibility, "home"),
         Item("Full control", on(can.full), can.full, "ai"),
         Item("All files access", on(can.storage), can.storage, "permissions"),
         Item("Wireless debugging", adb, adb == "Ready", "adb"),

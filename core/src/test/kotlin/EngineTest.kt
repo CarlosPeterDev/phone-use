@@ -16,6 +16,7 @@ fun engine(check: (Boolean, String) -> Unit) {
     jobs(check)
     recovery(check)
     cancelling(check)
+    queued(check)
     limits(check)
 
     val secrets = Redact.text("Authorization: Bearer abcdefgh12345678 password=hunter2 --token abc123 \"access_token\":\"zzz999\" https://ab-cd.trycloudflare.com/mcp")
@@ -141,11 +142,35 @@ private fun recovery(check: (Boolean, String) -> Unit) {
     check(Paths.segments("a//./b c/ملف") == listOf("a", "b c", "ملف") && runCatching { Paths.segments("a/../../b") }.isFailure, "picked-folder paths cannot climb out")
 }
 
+/** A call still waiting for its turn can be cancelled, and then never starts. */
+private fun queued(check: (Boolean, String) -> Unit) {
+    val first = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    var secondRan = false
+    val tools = listOf(Tool("hold", "Holds.") { first.countDown(); release.await(); Output("ok") }, Tool("next", "Next.") { secondRan = true; Output("ran") })
+    var oauth: String? = null
+    val mcp = Mcp(tools, OAuth(object : Store { override fun load() = oauth; override fun save(text: String) { oauth = text } }, { null }),
+        TaskTracker({ 60 }, {}), { Secrets.sha256("t") }, { null }, "1")
+    fun post(body: String) = String(mcp.handle(Request("POST", "/mcp", emptyMap(), mapOf("authorization" to "Bearer t"), body.toByteArray())).body)
+    fun call(id: Int, action: String) = post("""{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"phone","arguments":{"action":"$action"}}}""")
+    val holder = Thread { call(1, "hold") }
+    holder.start()
+    first.await()
+    var answer = ""
+    val waiting = Thread { answer = call(2, "next") }
+    waiting.start()
+    Thread.sleep(500)
+    post("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}""")
+    release.countDown()
+    holder.join(5000); waiting.join(5000)
+    check("cancelled" in answer && !secondRan, "a queued call that was cancelled never starts: ${answer.take(120)}")
+}
+
 private fun limits(check: (Boolean, String) -> Unit) {
     for (bad in listOf("eval input tap 1 1", "eval 'input tap 1 1'", "command input tap 1 1", "xargs input tap")) {
         check(ShellPolicy.refusal(bad) != null, "refused: $bad")
     }
-    for (change in listOf("echo data >> /sdcard/file", "echo x 2>>log", "echo x &> out")) check(ShellPolicy.destructive(change), "a write is a change: $change")
+    for (change in listOf("mkdir -p /sdcard/new", "touch a", "cp a b", "sed -i s/a/b/ f", "am force-stop x", "echo data >> /sdcard/file", "echo x 2>>log", "echo x &> out")) check(ShellPolicy.destructive(change), "a write is a change: $change")
     for (read in listOf("cat a >>/dev/null", "ls 2>&1", "cat a 2> /dev/null")) check(!ShellPolicy.destructive(read), "not a change: $read")
     var saved = ""
     val jobs = Jobs(keep = 2, save = { saved = it })

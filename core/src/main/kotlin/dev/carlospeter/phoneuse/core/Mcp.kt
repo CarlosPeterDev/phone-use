@@ -267,14 +267,17 @@ class Mcp(
     private fun failure(code: String, message: String) = Output("$code: $message", isError = true)
 
     private fun execute(tool: Tool, args: Args): Output {
-        if (tool.exclusive && tool.counts && !oneAtATime.tryAcquire(15, TimeUnit.SECONDS)) {
-            return failure("busy", "Another action is still running. Send one action at a time and wait for its result, or use run_sequence.")
-        }
+        val job = java.util.concurrent.FutureTask(Callable { tool.run(args) })
+        // Registered before it waits its turn or starts, so a cancellation can never arrive too early to find it.
+        val key = answering.get()?.also { inFlight[it] = job }
+        val serial = tool.exclusive && tool.counts
+        var holding = false
         try {
-            val job = java.util.concurrent.FutureTask(Callable { tool.run(args) })
-            // Registered before it can start, so a cancellation can never arrive too early to find it.
-            val key = answering.get()?.also { inFlight[it] = job }
-            workers.execute(job)
+            if (serial) {
+                holding = oneAtATime.tryAcquire(15, TimeUnit.SECONDS)
+                if (!holding) return failure("busy", "Another action is still running. Send one action at a time and wait for its result, or use run_sequence.")
+            }
+            if (!job.isCancelled) workers.execute(job)
             return try {
                 job.get(tool.timeoutSeconds, TimeUnit.SECONDS)
             } catch (e: TimeoutException) {
@@ -289,11 +292,10 @@ class Mcp(
             } catch (e: ExecutionException) {
                 val cause = e.cause
                 if (cause is ToolException) failure(cause.code, cause.message ?: "") else failure("failed", cause?.message ?: "The action failed")
-            } finally {
-                if (key != null) inFlight.remove(key, job)
             }
         } finally {
-            if (tool.exclusive && tool.counts) oneAtATime.release()
+            if (key != null) inFlight.remove(key, job)
+            if (holding) oneAtATime.release()
         }
     }
 

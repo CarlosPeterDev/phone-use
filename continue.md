@@ -12,8 +12,9 @@ Codex review on PR #2: five rounds of findings fixed; check the PR for any raise
 Not done from the 2.5 brief: automatic fallback between execution layers (only listing and reading other apps'
 folders falls back to ADB), server streaming (the tunnel carries no SSE; clients ask again), multiple ADB devices
 (Phone Use pairs only with its own phone), new README screenshots of every screen, any real-device test.
-Tested (run 52135267263, commit 8584982): build, lint, signing, all emulator checks on 29/34/35. No physical device.
-The owner approved merging PR #2 and publishing v2.5.0 (2026-12-27).
+Published: v2.5.0 as Latest on 2026-12-27 from main 49321c2 (release run 52143191540): build, tests, lint,
+official certificate check and emulators on Android 10, 14 and 15 passed. APK and AAB checksums verified after
+download. `legacy-backup` unchanged (ef3123b). No physical device test.
 
 
 ## State

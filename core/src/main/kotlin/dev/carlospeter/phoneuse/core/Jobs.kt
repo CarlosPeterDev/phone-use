@@ -116,11 +116,17 @@ class Jobs(
 ) {
     private val jobs = LinkedHashMap<Int, Job>()
     private var next = 1
+    /** Request ids of jobs that have left the history, so a late retry still does not run again. */
+    private val spent = LinkedHashMap<String, Int>()
     private val workers = Executors.newFixedThreadPool(maxRunning) { Thread(it, "phoneuse-job").apply { isDaemon = true } }
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "phoneuse-job-timer").apply { isDaemon = true } }
 
     init {
-        val records = runCatching { Json.parse(saved) as List<*> }.getOrDefault(emptyList<Any>())
+        val state = runCatching { Json.parse(saved) as Map<*, *> }.getOrDefault(emptyMap<Any, Any>())
+        (state["spent"] as? Map<*, *>)?.forEach { (id, number) ->
+            (number as? Number)?.let { spent[id.toString()] = it.toInt(); next = maxOf(next, it.toInt() + 1) }
+        }
+        val records = state["jobs"] as? List<*> ?: emptyList<Any>()
         for (record in records) runCatching {
             val r = record as Map<*, *>
             fun long(key: String) = (r[key] as? Number)?.toLong() ?: 0L
@@ -145,12 +151,18 @@ class Jobs(
 
     @Synchronized
     private fun persist() = runCatching {
-        save(Json.write(jobs.values.map {
+        save(Json.write(mapOf("spent" to spent, "jobs" to jobs.values.map {
             mapOf("id" to it.id, "type" to it.type, "command" to Redact.text(it.command).take(500), "request_id" to it.requestId,
                 "timeout" to it.timeoutSeconds, "created" to it.createdAt, "hash" to it.hash, "status" to it.status.name,
                 "started" to it.startedAt, "completed" to it.completedAt, "exit" to it.exitCode,
                 "error_code" to it.errorCode, "error_message" to it.errorMessage?.let(Redact::text))
-        }))
+        })))
+    }
+
+    /** Throws when [requestId] belongs to a job that already ran and is no longer kept. */
+    @Synchronized
+    fun checkNotSpent(requestId: String) {
+        spent[requestId]?.let { throw ToolException("request_id_used", "That request already ran as job $it, whose result is no longer kept. It was not run again.") }
     }
 
     /** [work] writes to the job's output and returns the exit code. It throws [ToolException] when it cannot run. */
@@ -160,10 +172,16 @@ class Jobs(
             if (!it.isFor(command) || it.type != type) throw ToolException("request_id_reused", "That request_id was used for another command.")
             return it
         }
+        if (!requestId.isNullOrBlank()) checkNotSpent(requestId)
         if (jobs.values.count { !it.finished } >= maxActive) throw ToolException("busy", "Too many commands are running or waiting. Cancel one first.")
         val job = Job(next++, type, command, requestId?.takeIf { it.isNotBlank() }, timeoutSeconds, clock())
         jobs[job.id] = job
-        while (jobs.size > keep) jobs.values.firstOrNull { it.finished }?.let { jobs.remove(it.id) } ?: break
+        while (jobs.size > keep) {
+            val old = jobs.values.firstOrNull { it.finished } ?: break
+            old.requestId?.let { spent[it] = old.id }
+            jobs.remove(old.id)
+        }
+        while (spent.size > 1000) spent.remove(spent.keys.first())
         persist()
         workers.execute { run(job, work) }
         return job

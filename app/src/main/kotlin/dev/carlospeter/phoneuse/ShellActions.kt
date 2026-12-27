@@ -159,6 +159,7 @@ internal fun DeviceTools.shellTools(): List<Tool> = listOf(
                 // A retry of a request that already ran is answered without asking or running again.
                 val earlier = app.jobs.list().firstOrNull { requestId.isNotEmpty() && it.requestId == requestId && it.isFor(command) }
                 val job = earlier ?: run {
+                    if (requestId.isNotEmpty() && app.jobs.list().none { it.requestId == requestId }) app.jobs.checkNotSpent(requestId)
                     approveShell(command, verify)
                     submit(command, verify, requestId, (a.int("seconds") ?: 30).coerceIn(1, 600))
                 }

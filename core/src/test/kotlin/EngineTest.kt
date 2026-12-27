@@ -16,6 +16,7 @@ fun engine(check: (Boolean, String) -> Unit) {
     jobs(check)
     recovery(check)
     cancelling(check)
+    limits(check)
 
     val secrets = Redact.text("Authorization: Bearer abcdefgh12345678 password=hunter2 --token abc123 \"access_token\":\"zzz999\" https://ab-cd.trycloudflare.com/mcp")
     check(listOf("abcdefgh12345678", "hunter2", "abc123", "zzz999", "ab-cd").none { it in secrets }, "secrets are redacted: $secrets")
@@ -138,6 +139,22 @@ private fun recovery(check: (Boolean, String) -> Unit) {
     check(second.submit("t", "new", null, 30) { 0 }.id > later.id, "job numbers are not reused")
     check(Jobs(saved = "rubbish").list().isEmpty(), "a damaged record is ignored")
     check(Paths.segments("a//./b c/ملف") == listOf("a", "b c", "ملف") && runCatching { Paths.segments("a/../../b") }.isFailure, "picked-folder paths cannot climb out")
+}
+
+private fun limits(check: (Boolean, String) -> Unit) {
+    for (bad in listOf("eval input tap 1 1", "eval 'input tap 1 1'", "command input tap 1 1", "xargs input tap")) {
+        check(ShellPolicy.refusal(bad) != null, "refused: $bad")
+    }
+    for (change in listOf("echo data >> /sdcard/file", "echo x 2>>log", "echo x &> out")) check(ShellPolicy.destructive(change), "a write is a change: $change")
+    for (read in listOf("cat a >>/dev/null", "ls 2>&1", "cat a 2> /dev/null")) check(!ShellPolicy.destructive(read), "not a change: $read")
+    var saved = ""
+    val jobs = Jobs(keep = 2, save = { saved = it })
+    var runs = 0
+    fun go(on: Jobs, id: String?) = on.submit("t", "c", id, 30) { runs++; 0 }.also { it.await(5) }
+    go(jobs, "first"); repeat(3) { go(jobs, null) }
+    check(runs == 4 && jobs.list().none { it.requestId == "first" }, "the old job has left the history")
+    check(runCatching { go(jobs, "first") }.isFailure && runs == 4, "a late retry does not run again")
+    check(runCatching { go(Jobs(saved = saved), "first") }.isFailure && runs == 4, "nor after a restart")
 }
 
 private fun cancelling(check: (Boolean, String) -> Unit) {

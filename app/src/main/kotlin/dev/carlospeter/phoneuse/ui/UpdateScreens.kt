@@ -95,7 +95,7 @@ internal fun UpdateCenter(resumes: Int, go: (String) -> Unit) {
             }
         }
         val downloading = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
-        val pendingVersion = remember(pending) { if (pending == null) null else Updater.pendingVersion(context) }
+        val pendingVersion = remember(pending, info?.state, changes, resumes) { if (pending == null) null else Updater.pendingVersion(context) }
         if (Updater.installing(context) == BuildConfig.VERSION_NAME) Note(tr("Update installed: you are on %s.", BuildConfig.VERSION_NAME), Good)
         if (pending != null) Panel("Ready to install") {
             Note(tr("Version %s is downloaded and verified. It stays here until you install or delete it.", pendingVersion ?: ""))

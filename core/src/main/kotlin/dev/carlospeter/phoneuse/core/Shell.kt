@@ -41,14 +41,14 @@ object ShellPolicy {
     const val MAX_LENGTH = 500
 
     /** The start of a command: the line's start, or after a separator, subshell or quote. */
-    private const val START = "(?:^|[;&|({`\\n'\"]|\\bthen\\b|\\bdo\\b|\\belse\\b)\\s*(?:(?:exec|nohup|setsid|timeout\\s+\\S+|env)\\s+)*(?:/system/bin/|toybox\\s+)?"
+    private const val START = "(?:^|[;&|({`\\n'\"]|\\bthen\\b|\\bdo\\b|\\belse\\b)\\s*(?:(?:exec|eval|command|xargs|nice|nohup|setsid|timeout\\s+\\S+|env)\\s+)*(?:/system/bin/|toybox\\s+)?"
 
     private val input = Regex("$START(?:cmd\\s+input|input|sendevent|uinput|monkey)(?=\\s|$)")
     private val destructive = Regex(
         "$START(?:rm|rmdir|unlink|dd|truncate|shred|mkfs\\S*|wipe|format|reboot|mv|setprop|svc|kill|killall|pkill)(?=\\s|$)" +
             "|\\bpm\\s+(?:uninstall|clear|disable|disable-user|hide|suspend|revoke|reset-permissions)\\b" +
             "|\\b(?:cmd\\s+package)\\s+(?:uninstall|clear|disable)\\b|\\bsettings\\s+(?:put|delete|reset)\\b" +
-            "|\\bfind\\b.*\\s-(?:delete|exec)\\b|(?<![0-9&>])>(?![>&]|\\s*/dev/null)"
+            "|\\bfind\\b.*\\s-(?:delete|exec)\\b|(?<!>)>>?(?![>&]|\\s*/dev/null)"
     )
 
     /** Null when [command] may be offered to the owner, else why not. */

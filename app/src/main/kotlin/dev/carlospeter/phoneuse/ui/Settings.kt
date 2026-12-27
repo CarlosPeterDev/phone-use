@@ -196,6 +196,8 @@ internal fun AiScreen(resumes: Int, go: (String) -> Unit) {
             Toggle("Full control", "Your files, installing apps, a Linux system that runs commands, and screenshots.", full) {
                 full = it
                 config.fullControl = it
+                // Commands approved earlier stop with the permission they ran under.
+                if (!it) App.instance.jobs.cancelAll()
             }
             if (full) Note("Commands in Linux can change or delete files in your storage without asking. Text the AI reads could try to trick it, so watch what it does.", Warn)
             Toggle("Ask me before risky actions", "Send, pay, delete, install and system settings wait for your answer. It does not cover what a Linux command does.", ask) {

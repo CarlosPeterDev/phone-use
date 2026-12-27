@@ -430,9 +430,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val f = file(a.string("path"), mustExist = false)
             // Android hides other apps' folders from ordinary apps; the shell can read them, if the owner allows.
             if (!f.canRead() && adbReady() && "/Android/" in f.path) {
-                val text = adbRead(AdbCommands.Read.CAT, f.path)
-                if (text.length > 200_000) throw ToolException("too_large", "Only text files up to 200 KB")
-                return@Tool Output(text)
+                return@Tool Output(adbRead(AdbCommands.Read.CAT, f.path))
             }
             if (!f.exists()) throw ToolException("not_found", "No such file: ${a.string("path")}")
             if (!f.isFile || f.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB. Use action linux for others.")

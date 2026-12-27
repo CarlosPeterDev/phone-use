@@ -167,7 +167,8 @@ class Mcp(
         }
     }
 
-    private fun requestKey(r: Request, id: Any) = "${r.header("mcp-session-id").orEmpty()}:${(id as? Number)?.toLong() ?: id}"
+    private fun requestKey(r: Request, id: Any) = // The id 7 and the id "7" are different requests.
+        "${r.header("mcp-session-id").orEmpty()}:${if (id is Number) "n${id.toLong()}" else "s$id"}"
 
     /** Runs one action, or holds it when the phone is locked. */
     private fun perform(tool: Tool, values: Map<String, Any?>): Output {

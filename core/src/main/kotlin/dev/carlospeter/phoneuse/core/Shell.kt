@@ -58,7 +58,7 @@ object ShellPolicy {
             command.isBlank() -> "The command is empty."
             command.length > MAX_LENGTH -> "Commands are limited to $MAX_LENGTH characters."
             command.any { it == '\u0000' } -> "The command has characters that are not allowed."
-            "locksettings" in text -> "Phone Use never touches the screen lock."
+            "locksettings" in text || "lock_settings" in text -> "Phone Use never touches the screen lock."
             "phoneuse" in text.lowercase() -> "Commands may not touch Phone Use itself or its permissions."
             "accessibility_enabled" in text || "enabled_accessibility_services" in text -> "Only the owner switches accessibility services."
             input.containsMatchIn(text) -> "Injecting touches or keys through the shell is not allowed. Use tap, swipe, type and press_key, which respect the lock and the owner's approvals."

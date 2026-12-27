@@ -167,7 +167,7 @@ private fun queued(check: (Boolean, String) -> Unit) {
 }
 
 private fun limits(check: (Boolean, String) -> Unit) {
-    for (bad in listOf("eval input tap 1 1", "eval 'input tap 1 1'", "command input tap 1 1", "xargs input tap")) {
+    for (bad in listOf("cmd lock_settings clear --old 1", "service call lock_settings 1", "eval input tap 1 1", "eval 'input tap 1 1'", "command input tap 1 1", "xargs input tap")) {
         check(ShellPolicy.refusal(bad) != null, "refused: $bad")
     }
     for (change in listOf("mkdir -p /sdcard/new", "touch a", "cp a b", "sed -i s/a/b/ f", "am force-stop x", "echo data >> /sdcard/file", "echo x 2>>log", "echo x &> out")) check(ShellPolicy.destructive(change), "a write is a change: $change")

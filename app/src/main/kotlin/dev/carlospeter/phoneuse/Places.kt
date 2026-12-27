@@ -68,7 +68,7 @@ internal fun DeviceTools.placeTools(): List<Tool> = listOf(
         val op = a.string("op")
         if (op == "folders") return@Tool Output(folders.joinToString("\n") { it.name }
             .ifEmpty { "The owner has not picked a folder. Ask them to add one on the Phone status screen in Phone Use." })
-        val root = folders.firstOrNull { it.name.equals(a.string("folder"), true) }
+        val root = folders.firstOrNull { it.name == a.string("folder") }
             ?: throw ToolException("not_found", "No picked folder has that name. Use op=folders.")
         val tree = root.uri
         val resolver = context.contentResolver

@@ -1,13 +1,24 @@
 package dev.carlospeter.phoneuse.adb
 
 import android.content.Context
+import android.database.ContentObserver
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Binder
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import dev.carlospeter.phoneuse.App
+import dev.carlospeter.phoneuse.core.AdbCommands
+import dev.carlospeter.phoneuse.core.Attempt
+import dev.carlospeter.phoneuse.core.LinkKeeper
+import dev.carlospeter.phoneuse.core.LinkState
 import dev.carlospeter.phoneuse.core.ShellProtocol
 import dev.carlospeter.phoneuse.core.ToolException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
@@ -22,6 +33,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -47,8 +59,9 @@ private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 /**
  * Phone Use's own connection to this phone's Wireless debugging. It is used for pairing, starting
  * [DisplayService], [shell], which runs one fixed command built by [AdbCommands], and [exec], which runs a
- * command the owner approved and exists only while they keep free shell commands on. Each connection is
- * closed as soon as it has answered. Except [shell] and [exec], public functions are for the main thread.
+ * command the owner approved and exists only while they keep free shell commands on. While a session runs,
+ * [keep] holds one connection ready for [shell] and the helper; [exec] always has its own, so that cancelling
+ * it cannot cut anything else. Except [shell] and [exec], public functions are for the main thread.
  */
 object AdbLink {
     const val MIN_SDK = 31
@@ -71,8 +84,9 @@ object AdbLink {
         private set
 
     /** The Wireless debugging switch in Developer options: true, false, or null when this phone does not say. */
-    fun wirelessSwitch(context: Context): Boolean? =
+    fun wirelessSwitch(context: Context): Boolean? = runCatching {
         Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1).let { if (it < 0) null else it == 1 }
+    }.getOrNull()
 
     /** Looks for Wireless debugging and connects once, closing at once, to learn whether it can be reached. Safe to call often. */
     fun probe(context: Context, done: () -> Unit = {}) {
@@ -83,9 +97,9 @@ object AdbLink {
             try {
                 if (!paired(app)) { reachText = "Not paired yet."; reach = ReachState.NO }
                 else {
-                    val c = connectAny(app)
+                    val c = open(app)
                     if (c == null) { reachText = "Cannot reach it. ($detail)"; reach = ReachState.NO }
-                    else { runCatching { c.first.disconnect() }; reachText = "Reachable on port ${c.second}."; reach = ReachState.YES }
+                    else { if (c.second) runCatching { c.first.disconnect() }; reachText = "Reachable."; reach = ReachState.YES }
                 }
             } catch (e: AdbPairingRequiredException) {
                 prefs(app).edit().putBoolean("paired", false).apply(); reachText = LinkProblem.NOT_PAIRED.message; reach = ReachState.NO
@@ -139,13 +153,165 @@ object AdbLink {
         return port.get().takeIf { it > 0 }
     }
 
+    /* The connection kept ready while a session runs. */
+
+    private val connectLock = Any()
+    /** The kept connection. It is only replaced under [connectLock]. */
+    @Volatile private var held: AdbIdentity? = null
+    @Volatile private var keeping = false
+    private val linkThread: ScheduledExecutorService by lazy { Executors.newSingleThreadScheduledExecutor() }
+    /** Only touched on [linkThread]. */
+    private var keeper: LinkKeeper? = null
+    private var unwatch: (() -> Unit)? = null
+
+    @Volatile var linkState: LinkState = LinkState.DISABLED
+        private set
+    @Volatile var linkDetail: String = ""
+        private set
+
+    /** The state of the kept connection, for the AI and the settings screen. */
+    fun linkText(): String = if (!keeping) "No session is running, so a connection is made when it is needed."
+        else "${linkState.name}${if (linkDetail.isEmpty()) "" else ": $linkDetail"}"
+
+    private fun onLink(work: (LinkKeeper) -> Unit) {
+        linkThread.execute { keeper?.let { runCatching { work(it) }.onFailure { e -> Log.w(TAG, "link: ${e.javaClass.simpleName}") } } }
+    }
+
+    /** Something the connection depends on changed. */
+    fun changed() = onLink { it.refresh() }
+
+    /** Starts keeping a connection ready and watching for what affects it. */
+    fun keep(context: Context) {
+        if (Build.VERSION.SDK_INT < 30 || keeping) return
+        keeping = true
+        val app = context.applicationContext
+        linkThread.execute { keeper = LinkKeeper(PhoneHost(app)).also { it.start() } }
+
+        val observer = object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) = changed()
+        }
+        runCatching { app.contentResolver.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, observer) }
+        val networks = app.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = changed()
+            override fun onLost(network: Network) = changed()
+        }
+        val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        val watching = runCatching { networks.registerNetworkCallback(wifi, callback) }.isSuccess
+        unwatch = {
+            app.contentResolver.unregisterContentObserver(observer)
+            if (watching) runCatching { networks.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    fun release() {
+        if (!keeping) return
+        keeping = false
+        unwatch?.invoke()
+        unwatch = null
+        linkThread.execute { keeper?.stop(); keeper = null }
+    }
+
+    private fun drop() {
+        val old = synchronized(connectLock) { held.also { held = null } }
+        runCatching { old?.disconnect() }
+    }
+
+    private class PhoneHost(private val app: Context) : LinkKeeper.Host {
+        private var search: AdbMdns? = null
+
+        override fun allowed() = (app as App).config.adbAccess
+        override fun paired() = AdbLink.paired(app)
+        @Suppress("DEPRECATION")
+        override fun wifi(): Boolean = app.getSystemService(ConnectivityManager::class.java).let { manager ->
+            manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        }
+        override fun wireless() = wirelessSwitch(app)
+        override fun healthy() = held?.let { runCatching { it.isConnected }.getOrDefault(false) } == true
+        override fun connect(announced: Int?): Attempt = connectQuietly(app, announced)
+        override fun disconnect() = drop()
+
+        override fun discovery(on: Boolean) {
+            runCatching { search?.stop() }
+            search = null
+            if (!on) return
+            runCatching {
+                search = AdbMdns(app, AdbMdns.SERVICE_TYPE_TLS_CONNECT) { _, port ->
+                    onLink { it.announced(port.takeIf { p -> p > 0 }) }
+                }.also { it.start() }
+            }.onFailure { Log.w(TAG, "discovery did not start: ${it.javaClass.simpleName}") }
+        }
+
+        override fun later(millis: Long, work: () -> Unit): () -> Unit {
+            val task = linkThread.schedule({ runCatching(work) }, millis, TimeUnit.MILLISECONDS)
+            return { task.cancel(false) }
+        }
+
+        override fun changed(state: LinkState, detail: String) {
+            val before = linkState
+            linkState = state
+            linkDetail = detail
+            if (state != before) (app as App).config.log("Wireless debugging: ${state.name.lowercase().replace('_', ' ')}")
+        }
+    }
+
+    /**
+     * One background attempt on the ports Android tells us about or that worked before. It never searches the
+     * phone's ports: that happens only when someone actually asks for something.
+     */
+    private fun connectQuietly(context: Context, announced: Int?): Attempt {
+        return synchronized(connectLock) {
+        if (held?.isConnected == true) return Attempt.Connected
+        val property = propertyPort()
+        val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
+        val ports = listOfNotNull(announced, property, saved).distinct()
+        if (ports.isEmpty()) return Attempt.Failed("Android is not announcing the port. Test connection can find it.")
+        var why = ""
+        for (host in listOf(LOCAL) + ownAddresses()) for (port in ports) {
+            try {
+                val (adb, failure) = attempt(context, port, host)
+                if (adb != null) { held = adb; return Attempt.Connected }
+                why = failure
+            } catch (e: Exception) {
+                val rejected = e is AdbPairingRequiredException || e is AdbAuthenticationFailedException
+                // A remembered port may belong to something else by now, so only Android's own answer counts.
+                if (rejected && (port == announced || port == property)) {
+                    unpair(context)
+                    return Attempt.Rejected(LinkProblem.NOT_PAIRED.message)
+                }
+                why = "port $port: ${e.javaClass.simpleName}"
+            }
+        }
+        return Attempt.Failed(why)
+        }
+    }
+
+    private fun unpair(context: Context) {
+        prefs(context).edit().putBoolean("paired", false).apply()
+        changed()
+    }
+
+    /** The kept connection, or a new one. The flag says the caller owns it and must close it. */
+    private fun open(context: Context): Pair<AdbIdentity, Boolean>? {
+        return synchronized(connectLock) {
+        held?.takeIf { it.isConnected }?.let { return it to false }
+        val adb = connectAny(context)?.first ?: return null
+        if (!keeping) return adb to true
+        runCatching { held?.disconnect() }
+        held = adb
+        changed()
+        adb to false
+        }
+    }
+
     fun pair(context: Context, code: String, knownPort: Int?, done: (Boolean) -> Unit) {
         val app = context.applicationContext
         problem = null
         worker.execute {
             val paired = pairOnAny(app, code, knownPort)
             main.post {
-                if (paired) prefs(app).edit().putBoolean("paired", true).apply() else problem = LinkProblem.PAIRING_FAILED
+                if (paired) { prefs(app).edit().putBoolean("paired", true).apply(); changed() } else problem = LinkProblem.PAIRING_FAILED
                 done(paired)
             }
         }
@@ -156,7 +322,7 @@ object AdbLink {
      * open ports of this phone, at its loopback address and then its own network addresses.
      */
     private fun pairOnAny(context: Context, code: String, knownPort: Int?): Boolean {
-        val identity = AdbIdentity.load(context)
+        val identity = AdbIdentity.loadForPairing(context)
         fun at(host: String, port: Int) = runCatching { identity.pair(host, port, code) }
             .onFailure { Log.w(TAG, "pairing failed on a port: ${it.javaClass.simpleName}") }.getOrDefault(false)
         val announced = knownPort ?: runCatching { discover(context, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 8_000) }.getOrNull()
@@ -239,7 +405,11 @@ object AdbLink {
 
     /** Connects to the first port that answers. Returns the connected identity and port, or sets a problem. */
     private fun connectAny(context: Context): Pair<AdbIdentity, Int>? {
+        return synchronized(connectLock) {
         problem = null
+        // While a connection is held, its port is known to be good, so nothing needs to be looked up.
+        val known = prefs(context).getInt("port", -1)
+        if (held?.isConnected == true && known > 0) attempt(context, known).first?.let { return it to known }
         val ports = candidatePorts(context)
         var lastFailure = ""
         for (port in ports) {
@@ -269,6 +439,7 @@ object AdbLink {
         if (ports.isEmpty() && others.isEmpty()) problem = LinkProblem.NO_WIRELESS_DEBUGGING
         else detail += "; $lastFailure"
         return null
+        }
     }
 
     /** Checks the whole path (find the port, connect) without starting the helper. */
@@ -278,9 +449,12 @@ object AdbLink {
             val text = try {
                 if (!paired(app)) "Not paired yet."
                 else {
-                    val c = connectAny(app)
+                    val c = open(app)
                     if (c == null) "Could not connect. ${problem?.message ?: "Wireless debugging is on but refused the connection."} ($detail)"
-                    else { runCatching { c.first.disconnect() }; "Connected to Wireless debugging on port ${c.second}. ($detail)" }
+                    else {
+                        if (c.second) runCatching { c.first.disconnect() }
+                        "Connected to Wireless debugging on port ${prefs(app).getInt("port", -1)}. ($detail)"
+                    }
                 }
             } catch (e: AdbPairingRequiredException) {
                 prefs(app).edit().putBoolean("paired", false).apply(); "${LinkProblem.NOT_PAIRED.message} ($detail)"
@@ -292,9 +466,10 @@ object AdbLink {
     }
 
     private fun startHelper(context: Context): LinkProblem? {
-        var identity: AdbIdentity? = null
+        var own: AdbIdentity? = null
         try {
-            val (adb, _) = connectAny(context)?.also { identity = it.first } ?: return problem ?: LinkProblem.HELPER_FAILED
+            val (adb, owned) = open(context) ?: return problem ?: LinkProblem.HELPER_FAILED
+            if (owned) own = adb
             val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             val expecting = Expected(token)
             expected = expecting
@@ -324,7 +499,7 @@ object AdbLink {
             return LinkProblem.HELPER_FAILED
         } finally {
             expected = null
-            runCatching { identity?.disconnect() }
+            runCatching { own?.disconnect() }
         }
     }
 
@@ -354,21 +529,30 @@ object AdbLink {
      * Runs one command that [AdbCommands] built (never text from a model) as the shell user and returns its
      * output. Call off the main thread. Throws [ToolException] with a message fit to show when it cannot.
      */
-    fun shell(context: Context, command: String): String = synchronized(shellLock) {
+    fun shell(context: Context, command: String, what: AdbCommands.Read? = null): String = synchronized(shellLock) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "shell() blocks and must not run on the main thread" }
         val app = context.applicationContext
         if (!paired(app)) throw ToolException("adb_not_paired", "Phone Use is not paired with Wireless debugging. The owner pairs it in Settings, Wireless debugging.")
-        val identity = try {
-            connectAny(app)?.first
+        var connection = try {
+            open(app)
         } catch (e: AdbPairingRequiredException) {
-            prefs(app).edit().putBoolean("paired", false).apply()
+            unpair(app)
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
         } catch (e: AdbAuthenticationFailedException) {
-            prefs(app).edit().putBoolean("paired", false).apply()
+            unpair(app)
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
         } ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. ${problem?.message ?: ""} ($detail)".replace("  ", " "))
         try {
-            val stream = identity.openStream("shell:$command; echo \"[exit \$?]\"")
+            val line = "shell:$command; echo \"[exit \$?]\""
+            val stream = try {
+                connection.first.openStream(line)
+            } catch (e: java.io.IOException) {
+                // The kept connection had died. Nothing was sent, so it is safe to connect again, once.
+                if (connection.second) throw e
+                drop()
+                connection = open(app) ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. ($detail)")
+                connection.first.openStream(line)
+            }
             val out = StringBuilder()
             val reader = Thread {
                 runCatching {
@@ -398,7 +582,10 @@ object AdbLink {
             val code = EXIT_LINE.find(text)
             val body = text.replace(EXIT_LINE, "").trim()
             if (code == null) throw ToolException("adb_failed", "The shell gave no exit status. Output: ${body.take(500)}")
-            if (code.groupValues[1] != "0") throw ToolException("adb_failed", "The command failed (exit ${code.groupValues[1]}). ${body.take(500)}".trim())
+            if (code.groupValues[1] != "0") {
+                val (kind, message) = AdbCommands.failure(what, code.groupValues[1].toIntOrNull() ?: -1, body)
+                throw ToolException(kind, message)
+            }
             body.ifEmpty { "Done." }
         } catch (e: AdbPairingRequiredException) {
             prefs(app).edit().putBoolean("paired", false).apply()
@@ -406,8 +593,10 @@ object AdbLink {
         } catch (e: AdbAuthenticationFailedException) {
             prefs(app).edit().putBoolean("paired", false).apply()
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
+        } catch (e: java.io.IOException) {
+            throw ToolException("adb_unreachable", "The connection to Wireless debugging was lost.")
         } finally {
-            runCatching { identity.disconnect() }
+            if (connection.second) runCatching { connection.first.disconnect() }
         }
     }
 
@@ -424,7 +613,7 @@ object AdbLink {
         val app = context.applicationContext
         if (!paired(app)) throw ToolException("adb_not_paired", "Phone Use is not paired with Wireless debugging. The owner pairs it in Settings, Wireless debugging.")
         fun unpaired(): Nothing {
-            prefs(app).edit().putBoolean("paired", false).apply()
+            unpair(app)
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
         }
         val identity = synchronized(shellLock) {
@@ -493,11 +682,13 @@ object AdbLink {
         val helper = service
         val app = context.applicationContext
         service = null
+        prefs(app).edit().clear().apply()
+        changed()
         worker.execute {
+            drop()
             runCatching { helper?.destroy() }
             AdbIdentity.delete(app)
         }
-        prefs(app).edit().clear().apply()
         problem = null
     }
 }

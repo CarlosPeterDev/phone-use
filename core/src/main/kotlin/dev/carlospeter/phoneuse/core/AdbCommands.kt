@@ -25,17 +25,30 @@ object AdbCommands {
 
     private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
-    fun read(what: Read, target: String): String = when (what) {
+    /** [user] is the Android user Phone Use runs as: shell may not look into other users, such as a work profile. */
+    fun read(what: Read, target: String, user: Int = 0): String = when (what) {
         Read.LIST -> "ls -lA ${quote(path(target, true))}"
         // One byte past the limit, so a longer file is noticed.
         Read.CAT -> "head -c 200001 ${quote(path(target))}"
         Read.FOLDER_SIZES -> "du -k -d 1 ${quote(path(target, true))}"
         Read.STAT -> "stat -c '%n|%s bytes|%y' ${quote(path(target, true))}"
         Read.FREE_SPACE -> "df -h /data $SHARED"
-        Read.PACKAGES -> "pm list packages -3"
+        Read.PACKAGES -> "pm list packages -3 --user $user"
         Read.PACKAGE_INFO -> {
             require(packageName.matches(target)) { "That is not a package name." }
             "dumpsys package ${quote(target)} | grep -E 'versionName|versionCode|firstInstallTime|lastUpdateTime|dataDir|DEBUGGABLE|targetSdk'"
+        }
+    }
+
+    /** A code and a message for a command that failed, so that "may not" is never read as "there is nothing". */
+    fun failure(what: Read?, exit: Int, output: String): Pair<String, String> {
+        val text = output.trim().take(500)
+        return when {
+            listOf("SecurityException", "Permission denied", "Operation not permitted", "does not have permission").any { it in text } ->
+                "permission_denied" to "Android does not let the shell do that. $text".trim()
+            "No such file or directory" in text -> "not_found" to "No such file or folder. $text".trim()
+            what == Read.PACKAGE_INFO && exit == 1 && text.isEmpty() -> "not_found" to "No app with that package name is installed for this user."
+            else -> "adb_failed" to "The command failed (exit $exit). $text".trim()
         }
     }
 

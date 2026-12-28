@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+### What's New
+- Wireless debugging is kept ready during a session and reconnects by itself, with its state shown.
+- The capability report names the switch that is off and shows Phone Use's storage part by part.
+### Bug Fixes
+- A saved pairing key is no longer replaced when it cannot be read for a moment.
+- Listing installed apps works on phones with a work profile or a second user.
+- A missing file, a forbidden one and a lost connection are now reported differently.
+- A failed connection no longer makes the background search the phone's ports.
+
 ## 2.5.0
 
 What's new:

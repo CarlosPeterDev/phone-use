@@ -24,17 +24,20 @@ internal fun DeviceTools.adbReady() = adbStatus() == "paired"
 internal fun DeviceTools.adbRead(what: AdbCommands.Read, target: String): String {
     paused()
     if (!adbReady()) throw ToolException("adb_unavailable", "Wireless debugging is ${adbStatus()}.")
-    val command = command { AdbCommands.read(what, target) }
+    val command = command { AdbCommands.read(what, target, android.os.Process.myUid() / 100_000) }
     if (what in listOf(AdbCommands.Read.LIST, AdbCommands.Read.FOLDER_SIZES, AdbCommands.Read.STAT, AdbCommands.Read.CAT) &&
         AdbCommands.path(target, true).startsWith("/sdcard/Android")
     ) ask(ScreenService.running.value, "Look inside other apps' folders:\n${target.take(150)}", "adb-appdata", "reading other apps' folders over Wireless debugging")
-    if (what != AdbCommands.Read.CAT) return AdbLink.shell(context, command)
+    if (what != AdbCommands.Read.CAT) return AdbLink.shell(context, command, what)
     // A file is taken byte for byte, so that its size is judged in bytes and no character is split.
     val out = java.io.ByteArrayOutputStream()
     val errors = java.io.ByteArrayOutputStream()
     val code = AdbLink.exec(context, command, 25, { out.write(it) }, { if (errors.size() < 2000) errors.write(it) }, {})
     if (out.size() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB")
-    if (code != 0) throw ToolException("adb_failed", "The file could not be read. ${errors.toString().take(300)}".trim())
+    if (code != 0) {
+        val (kind, message) = AdbCommands.failure(what, code ?: -1, errors.toString())
+        throw ToolException(kind, message)
+    }
     return out.toString("UTF-8")
 }
 
@@ -55,7 +58,7 @@ internal fun DeviceTools.adbTools(): List<Tool> = listOf(
             Param("app", Type.STRING, "Name or package")
         ), timeoutSeconds = 60) { a ->
         val op = a.string("op")
-        if (op == "status") return@Tool Output("Wireless debugging: ${adbStatus()}.")
+        if (op == "status") return@Tool Output("Wireless debugging: ${adbStatus()}. Connection: ${AdbLink.linkText()}")
         full()
         fun absolute(p: String) = if (p.startsWith("/")) p else "/sdcard/$p".trimEnd('/')
         val read = AdbCommands.Read.entries.firstOrNull { it.name.equals(op, true) }

@@ -416,21 +416,28 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val items = folder.listFiles()?.sortedBy { it.name.lowercase() }
             // Android hides other apps' folders from ordinary apps; the shell can list them, if the owner allows.
             if (items == null && adbReady() && "/Android" in folder.path) return@Tool Output(adbRead(AdbCommands.Read.LIST, folder.path))
-            if (items == null) throw ToolException("failed", "Android does not allow listing that folder")
+            if (items == null && !folder.exists() && "/Android/" !in folder.path) throw ToolException("not_found", "No such folder")
+            if (items == null) throw ToolException("permission_denied", "Android does not let Phone Use list that folder, so its contents are unknown.")
             Output(items.take(500).joinToString("\n", transform = ::describe).ifEmpty { "Empty." })
         },
         Tool("find_files", "Search a folder and its subfolders by name.",
             listOf(Param("query", Type.STRING, "Part of the name", required = true), Param("path", Type.STRING, "Folder, empty for the top"))) { a ->
             val from = file(a.string("path"))
+            var unreadable = 0
             val found = from.walkTopDown().maxDepth(8).onEnter { !Thread.currentThread().isInterrupted }
+                .onFail { _, _ -> unreadable++ }
                 .filter { it.name.contains(a.string("query"), true) }.take(100).toList()
-            Output(found.joinToString("\n") { it.path + if (it.isDirectory) "/" else "" }.ifEmpty { "Nothing found." })
+            val skipped = if (unreadable == 0) "" else "\n($unreadable folder(s) could not be read and were not searched.)"
+            Output(found.joinToString("\n") { it.path + if (it.isDirectory) "/" else "" }.ifEmpty { "Nothing found." } + skipped)
         },
         Tool("read_file", "Read a text file.", listOf(path)) { a ->
             val f = file(a.string("path"), mustExist = false)
             // Android hides other apps' folders from ordinary apps; the shell can read them, if the owner allows.
             if (!f.canRead() && adbReady() && "/Android/" in f.path) {
                 return@Tool Output(adbRead(AdbCommands.Read.CAT, f.path))
+            }
+            if (!f.canRead() && Regex("/Android/(data|obb)/").containsMatchIn(f.path)) {
+                throw ToolException("permission_denied", "Android hides other apps' folders. Wireless debugging can read them when it is on.")
             }
             if (!f.exists()) throw ToolException("not_found", "No such file: ${a.string("path")}")
             if (!f.isFile || f.length() > 200_000) throw ToolException("too_large", "Only text files up to 200 KB. Use action linux for others.")

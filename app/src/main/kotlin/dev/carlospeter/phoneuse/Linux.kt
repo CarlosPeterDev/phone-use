@@ -21,6 +21,11 @@ class Linux(private val context: Context, private val port: () -> Int, private v
     private val jobs = ConcurrentHashMap<Int, Job>()
     private val nextJob = AtomicInteger(1)
 
+    init {
+        // Logs of jobs from earlier sessions can no longer be read by anyone, so they only take up space.
+        context.cacheDir.listFiles()?.filter { Regex("(job-\\d+\\.(log|pid)|run.*\\.pid)").matches(it.name) }?.forEach { it.delete() }
+    }
+
     @Synchronized
     private fun prepare() {
         val archive = File(native, "libalpine.so")

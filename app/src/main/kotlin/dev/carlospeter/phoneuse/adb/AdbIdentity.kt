@@ -64,8 +64,16 @@ internal class AdbIdentity private constructor(
             }.generateKey()
         }
 
-        /** The saved identity, or a new one. Slow the first time; call off the main thread. */
-        fun load(context: Context): AdbIdentity = runCatching { read(context) }.getOrNull() ?: create(context)
+        /**
+         * The saved identity, or a new one when there is none. A saved key that cannot be read right now is never
+         * overwritten, because that would silently undo the pairing. Slow the first time; call off the main thread.
+         */
+        @Synchronized
+        fun load(context: Context): AdbIdentity = if (file(context).exists()) read(context) else create(context)
+
+        /** Pairing again is the one time an unreadable key may be replaced. */
+        @Synchronized
+        fun loadForPairing(context: Context): AdbIdentity = runCatching { load(context) }.getOrElse { create(context) }
 
         private fun read(context: Context): AdbIdentity {
             val data = DataInputStream(ByteArrayInputStream(file(context).readBytes()))

@@ -111,6 +111,7 @@ class BridgeService : Service() {
         state.value = Session(running = true, port = port, since = System.currentTimeMillis())
         config.log("Session started on 127.0.0.1:$port")
         watchNetwork()
+        dev.carlospeter.phoneuse.adb.AdbLink.keep(this)
         // The notification offers to bring the floating window back while it is hidden.
         screenWatch = CoroutineScope(Dispatchers.Main).apply {
             launch { combine(app.virtual.live, app.virtual.windowHidden) { live, hidden -> live && hidden }.collect { refresh() } }
@@ -199,6 +200,7 @@ class BridgeService : Service() {
 
 
     override fun onDestroy() {
+        dev.carlospeter.phoneuse.adb.AdbLink.release()
         screenWatch?.cancel()
         checker = null
         tunnel?.stop()

@@ -17,6 +17,9 @@ object Arabic {
             "غير مقترن",
         "Developer options: %s · Wireless debugging: %s" to
             "خيارات المطوّر: %s · تصحيح الأخطاء اللاسلكي: %s",
+        "Connection: %s" to "الاتصال: %s",
+        "Allow notifications for Phone Use in Android's settings, then tap Start pairing again." to
+            "اسمح بإشعارات Phone Use من إعدادات Android، ثم اضغط «بدء الاقتران» مرة أخرى.",
         "Test connection" to
             "اختبار الاتصال",
         "Testing…" to

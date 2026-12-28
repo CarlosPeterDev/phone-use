@@ -30,6 +30,7 @@ private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 @Suppress("UNCHECKED_CAST")
 fun main() {
     features(::check)
+    links(::check)
     engine(::check)
     var saved: String? = null
     val store = object : Store {

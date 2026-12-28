@@ -24,7 +24,7 @@ class TestReceiver : BroadcastReceiver() {
         if (intent.hasExtra("full")) config.fullControl = intent.getStringExtra("full") == "yes"
         if (intent.hasExtra("ask")) config.askFirst = intent.getStringExtra("ask") == "yes"
         if (intent.hasExtra("locktest")) LockRecovery.start(context)
-        if (intent.hasExtra("adb")) { config.adbAccess = intent.getStringExtra("adb") == "yes"; AdbLink.changed() }
+        if (intent.hasExtra("adb")) config.adbAccess = intent.getStringExtra("adb") == "yes"
         if (intent.hasExtra("shell")) config.adbShell = intent.getStringExtra("shell") == "yes"
         // Stands in for pairing on the emulator: the test runs this command as shell, as the paired connection would.
         if (intent.hasExtra("helper")) Log.i("PhoneUseTest", "helper=${AdbLink.expectHelper(context)}")

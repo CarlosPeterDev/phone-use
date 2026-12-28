@@ -1,21 +1,22 @@
 # Wireless debugging: how it connects, what was wrong, what cannot be fixed
 
 ## How it works now
-`adb/AdbLink.kt` talks to this phone's own `adbd`. While a session runs (`BridgeService`, already a foreground
-service), `core/LinkKeeper.kt` keeps one connection ready. It reacts to Android's advertisement
-(`_adb-tls-connect._tcp`), the Wireless debugging switch and Wi-Fi changes. Pairing uses `_adb-tls-pairing._tcp`.
+`adb/AdbLink.kt` talks to this phone's own `adbd`. Whenever Android's switch is on and Phone Use has a key from
+an earlier pairing, `core/LinkKeeper.kt` keeps one connection open, with or without a session and whether or not
+the AI may use it (some phones switch Wireless debugging off when nothing connects). It runs as long as the app's
+process: a running session or the accessibility service keeps that alive; otherwise Android may stop it.
 
-| State | Meaning | What wakes it |
+| State | Meaning | Next |
 |---|---|---|
-| DISABLED | Not allowed, switch off, or no session | the owner, the switch |
-| NETWORK_UNAVAILABLE | Switch off and no Wi-Fi | Wi-Fi |
-| PERMISSION_REQUIRED | Not paired | pairing |
+| DISABLED / NETWORK_UNAVAILABLE | Switch off (and no Wi-Fi) | looks at the switch every 5 s |
+| PERMISSION_REQUIRED | Never paired | pairing |
 | DISCOVERING / CONNECTING | Looking, then connecting | |
-| CONNECTED | Socket open; checked every 60 s without sending anything | |
-| RETRY_WAIT | 2, 4, 8 … 128 s; stops after 8 failures | the advertisement, switch or Wi-Fi |
-| AUTHENTICATION_FAILED | Android rejected the key | pairing again |
+| CONNECTED | Socket open; checked every 15 s without sending anything | |
+| RETRY_WAIT | 1, 2, 4, 8 s, then every 15 s while the switch is on | |
+| AUTHENTICATION_FAILED | Android refused the key | tries once a minute; pair again |
 
-No wake lock, no alarm, no heartbeat command. The background manager never scans ports.
+No wake lock, alarm or heartbeat command. The ports are searched at most once each time the switch comes on, after
+two failed attempts.
 
 ## Root causes found (2.5.0)
 | Observation | Cause | Kind |
@@ -37,10 +38,11 @@ No wake lock, no alarm, no heartbeat command. The background manager never scans
 
 ## Limits that code cannot remove
 - Apps cannot switch Wireless debugging on. Android turns it off after a restart and may after a network change.
-- Android may not advertise the port (seen on the owner's tablet). Test connection, or any command, still finds
-  it by searching this phone's ports; the background manager does not.
+- Android may not advertise the port (seen on the owner's tablet). The ports are then searched once.
+- A phone that never paired cannot connect: Android refuses an unknown key.
+- Whether an open connection stops a phone from switching Wireless debugging off has not been confirmed.
 - A force stop, or an OEM battery manager killing the app, ends the session until it restarts.
-- The 60 s check is not exact: Android may delay it in Doze.
+- The timers are not exact: Android delays them while the phone sleeps.
 
 ## Storage
 The release APK (2.5.0, 56.5 MB) holds, compressed: arm64 libraries 14.3 MB, 32-bit ARM libraries 14.0 MB, DEX
@@ -54,10 +56,10 @@ No physical device. CPU and battery use have not been measured. The connection m
 by simulated tests (`core/src/test/kotlin/LinkTest.kt`), not by a real phone.
 
 ## Device checklist (Android 14)
-1. Start a session with Wireless debugging off, then switch it on: status shows CONNECTED.
+1. With no session running, switch Wireless debugging on: it stays on and the status shows CONNECTED.
 2. Turn Wi-Fi off and on, switch Wireless debugging on again: reconnects without pairing.
-3. Change networks. 4. Switch it off by hand: DISABLED, no retries in the log.
+3. Change networks. 4. Switch it off by hand: DISABLED, no connection attempts.
 5. Leave the app in the background for an hour, then run `adb` `packages`.
 6. `adb shell am kill dev.carlospeter.phoneuse`, wait, check the session and state.
-7. Forget Phone Use in Android's paired devices: AUTHENTICATION_FAILED, no loop.
+7. Forget Phone Use in Android's paired devices: AUTHENTICATION_FAILED, one try a minute.
 8. Battery: `adb shell dumpsys batterystats dev.carlospeter.phoneuse` before and after.

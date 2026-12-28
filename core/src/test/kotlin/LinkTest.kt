@@ -1,26 +1,26 @@
 import dev.carlospeter.phoneuse.core.*
 
 private class Phone : LinkKeeper.Host {
-    var allowed = true
-    var paired = true
+    var key = true
     var wifi = true
     var switch: Boolean? = true
     var open = false
     var closesAtOnce = false
     var result: (Int?) -> Attempt = { if (switch != false && it != null) Attempt.Connected else Attempt.Failed("no port") }
     val ports = mutableListOf<Int?>()
+    var searches = 0
     var listening = false
     var now = 0L
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     val pending get() = timers.size
 
-    override fun allowed() = allowed
-    override fun paired() = paired
+    override fun hasKey() = key
     override fun wifi() = wifi
     override fun wireless() = switch
     override fun healthy() = open
-    override fun connect(announced: Int?): Attempt {
+    override fun connect(announced: Int?, search: Boolean): Attempt {
         ports += announced
+        if (search) searches++
         return result(announced).also { if (it == Attempt.Connected) open = !closesAtOnce }
     }
     override fun disconnect() { open = false }
@@ -44,105 +44,81 @@ private class Phone : LinkKeeper.Host {
     }
 }
 
-/** The Wireless debugging connection: discovery, recovery, and staying quiet. */
+/** The Wireless debugging connection: connecting whenever the switch is on, and recovering. */
 fun links(check: (Boolean, String) -> Unit) {
     fun setup(change: Phone.() -> Unit = {}): Pair<Phone, LinkKeeper> {
         val phone = Phone().apply(change)
         return phone to LinkKeeper(phone).apply { start() }
     }
 
-    // Off at start, switched on later.
+    // Off at start, switched on later, with nothing telling the keeper.
     setup { switch = false }.let { (p, k) ->
-        p.pass(3_600_000)
-        check(k.state == LinkState.DISABLED && p.ports.isEmpty() && p.pending == 0 && !p.listening, "off: no attempts, timers or listening")
+        p.pass(60_000)
+        check(k.state == LinkState.DISABLED && p.ports.isEmpty() && p.pending == 1 && !p.listening, "off: only the switch is looked at")
         p.switch = true
-        k.refresh()
-        check(k.state == LinkState.DISCOVERING && p.listening, "switched on: listening")
-        k.announced(40001)
-        check(k.state == LinkState.CONNECTED && p.ports == listOf(40001) && !p.listening, "connects to the advertised port")
+        p.result = { Attempt.Connected }
+        p.pass(LinkKeeper.POLL_MS + LinkKeeper.DISCOVERY_MS)
+        check(k.state == LinkState.CONNECTED && p.ports.size == 1, "switched on: connected within seconds")
     }
-    // Already paired, healthy: never connects twice, even across network changes.
+    // Healthy: never connects twice. Dropped: comes back.
     setup().let { (p, k) ->
         k.announced(40001)
         repeat(5) { k.refresh() }
-        k.announced(40001)
         p.pass(3_600_000)
         check(k.state == LinkState.CONNECTED && p.ports.size == 1, "a healthy connection is left alone")
         p.open = false
         p.pass(LinkKeeper.CHECK_MS)
-        check(k.state == LinkState.DISCOVERING, "a dropped connection is noticed")
         k.announced(40002)
-        check(k.state == LinkState.CONNECTED && p.ports.last() == 40002, "and recovered on the new port")
-    }
-    // Wi-Fi off and on, then another network.
-    setup().let { (p, k) ->
-        k.announced(40001)
-        p.wifi = false; p.switch = false; p.open = false
-        k.refresh()
-        check(k.state == LinkState.NETWORK_UNAVAILABLE && p.pending == 0, "Wi-Fi off: waits without timers")
-        p.wifi = true
-        k.refresh()
-        check(k.state == LinkState.DISABLED, "Android leaves Wireless debugging off after Wi-Fi returns")
-        p.switch = true
-        k.refresh()
-        k.announced(41000)
-        check(k.state == LinkState.CONNECTED && p.ports.last() == 41000, "new network, new port")
+        check(k.state == LinkState.CONNECTED && p.ports.last() == 40002, "a dropped one is recovered")
         p.switch = false
         k.refresh()
         check(k.state == LinkState.DISABLED && !p.open, "switched off by hand: disconnected")
+        p.wifi = false
+        k.refresh()
+        check(k.state == LinkState.NETWORK_UNAVAILABLE, "no Wi-Fi")
+        p.wifi = true; p.switch = true
+        k.refresh()
+        k.announced(41000)
+        check(k.state == LinkState.CONNECTED && p.ports.last() == 41000, "new network, new port")
     }
-    // mDNS unavailable and nothing works: bounded.
+    // Nothing is announced: it keeps trying while the switch is on, and searches the ports once.
     setup().let { (p, k) ->
-        p.pass(24 * 3_600_000L)
-        check(k.state == LinkState.RETRY_WAIT && p.ports.size == LinkKeeper.MAX_FAILURES && p.pending == 0, "retries stop: ${p.ports.size}")
+        p.pass(600_000)
+        check(p.ports.size in 35..50 && p.searches == 1, "keeps trying, one search: ${p.ports.size}/${p.searches}")
+        p.switch = false
         k.refresh()
-        p.pass(LinkKeeper.DISCOVERY_MS)
-        check(p.ports.size == LinkKeeper.MAX_FAILURES + 1, "a change starts them again")
+        val before = p.ports.size
+        p.pass(600_000)
+        check(p.ports.size == before, "no attempts while off")
+        p.switch = true
+        p.pass(60_000)
+        check(p.searches == 2, "one more search the next time")
     }
-    check((1..8).map(LinkKeeper::delay).let { it == it.sorted() && it.first() == 2_000L && it.last() <= 300_000L }, "backoff grows and is capped")
-    // mDNS unavailable, but the last port still works (as after the process is recreated).
-    setup { result = { Attempt.Connected } }.let { (p, k) ->
-        p.pass(LinkKeeper.DISCOVERY_MS)
-        check(k.state == LinkState.CONNECTED && p.ports == listOf<Int?>(null), "connects without an advertisement")
+    check((1..20).map(LinkKeeper::delay).let { it.first() == 1_000L && it.max() == 15_000L }, "quick at first, then every 15 s")
+    // A switch that cannot be read is asked less often.
+    setup { switch = null }.let { (p, _) ->
+        p.pass(600_000)
+        check(p.ports.size < 15 && p.searches == 0, "unknown switch: ${p.ports.size}")
     }
-    // The same advertisement again does not cut a wait short.
-    setup { result = { Attempt.Failed("refused") } }.let { (p, k) ->
-        k.announced(40001)
-        repeat(10) { k.announced(40001) }
-        check(p.ports.size == 1, "no hammering")
-        p.result = { Attempt.Connected }
-        k.announced(null)
-        k.announced(40001)
-        check(k.state == LinkState.CONNECTED, "service rediscovery connects at once")
-    }
-    // Android rejects the key.
+    // Android refuses the key: tried again slowly, and it recovers if Android accepts it.
     setup().let { (p, k) ->
-        p.result = { p.paired = false; Attempt.Rejected("rejected") }
+        p.result = { Attempt.Rejected("rejected") }
         k.announced(40001)
-        p.pass(3_600_000)
-        k.refresh()
-        check(k.state == LinkState.AUTHENTICATION_FAILED && p.ports.size == 1 && p.pending == 0, "rejected: stops until paired again")
-        p.paired = true
+        p.pass(300_000)
+        check(k.state == LinkState.AUTHENTICATION_FAILED && p.ports.size == 6, "refused: once a minute, got ${p.ports.size}")
         p.result = { Attempt.Connected }
-        k.refresh()
-        p.pass(LinkKeeper.DISCOVERY_MS)
-        check(k.state == LinkState.CONNECTED, "pairing again recovers")
+        p.pass(LinkKeeper.REJECTED_MS)
+        check(k.state == LinkState.CONNECTED, "accepted later")
+        k.rejected()
+        check(k.state == LinkState.AUTHENTICATION_FAILED && !p.open, "a rejection from a command is shown")
     }
     // A connection that closes as soon as it opens waits like any failure.
     setup { closesAtOnce = true; result = { Attempt.Connected } }.let { (p, k) ->
         k.announced(40001)
         check(k.state == LinkState.RETRY_WAIT && p.ports.size == 1, "no tight loop")
     }
-    // A command finds out that the key is no longer trusted.
-    setup().let { (p, k) ->
-        k.announced(40001)
-        p.paired = false
-        k.rejected()
-        check(k.state == LinkState.AUTHENTICATION_FAILED && !p.open && p.pending == 0, "a rejection from a command is shown")
-    }
-    // Not allowed, not paired, stopped.
-    setup { allowed = false }.let { (p, k) -> check(k.state == LinkState.DISABLED && !p.listening && p.pending == 0, "not allowed") }
-    setup { paired = false }.let { (p, k) -> check(k.state == LinkState.PERMISSION_REQUIRED && p.ports.isEmpty(), "not paired") }
+    // Never paired, stopped.
+    setup { key = false }.let { (p, k) -> check(k.state == LinkState.PERMISSION_REQUIRED && p.ports.isEmpty() && p.pending == 0, "never paired") }
     setup().let { (p, k) ->
         k.announced(40001)
         k.stop()

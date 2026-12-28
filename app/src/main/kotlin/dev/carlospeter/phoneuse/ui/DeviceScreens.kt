@@ -83,7 +83,7 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
             val addresses = remember(resumes, changes) { AdbLink.ownAddresses() }
             Note(tr("This phone's address: %s. You never need to type it or the port.", addresses.joinToString().ifEmpty { tr("no network") }))
             if (result.isNotEmpty()) Note(result)
-            if (paired && access) Note(tr("Connection: %s", AdbLink.linkText()))
+            if (paired) Note(tr("Connection: %s", AdbLink.linkText()))
             if (paired) Secondary("Test connection") {
                 result = tr("Testing…")
                 AdbLink.test(context) { result = it; changes++ }
@@ -93,8 +93,9 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
         Panel("What the AI may do") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Let the AI use it"), Modifier.weight(1f))
-                Switch(access, { access = it; config.adbAccess = it; AdbLink.changed(); if (!it) { App.instance.jobs.cancelAll(); Thread { App.instance.virtual.close() }.start() } })
+                Switch(access, { access = it; config.adbAccess = it; if (!it) { App.instance.jobs.cancelAll(); Thread { App.instance.virtual.close() }.start() } })
             }
+            Note(tr("Phone Use stays connected while Wireless debugging is on. The AI uses it only when this is switched on."))
             Note("A virtual display, and fixed file and app queries (those also need Full control). Reading other apps' folders asks you first.", Warn)
             Toggle("Free shell commands", "The AI writes its own ADB commands. You are asked before they run.", shell) {
                 shell = it
@@ -109,7 +110,6 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
             AdbLink.forget(context)
             access = false
             config.adbAccess = false
-            AdbLink.changed()
             config.adbShell = false
             shell = false
             App.instance.jobs.cancelAll()

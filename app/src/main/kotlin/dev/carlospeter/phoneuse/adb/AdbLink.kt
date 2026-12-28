@@ -59,8 +59,8 @@ private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 /**
  * Phone Use's own connection to this phone's Wireless debugging. It is used for pairing, starting
  * [DisplayService], [shell], which runs one fixed command built by [AdbCommands], and [exec], which runs a
- * command the owner approved and exists only while they keep free shell commands on. While a session runs,
- * [keep] holds one connection ready for [shell] and the helper; [exec] always has its own, so that cancelling
+ * command the owner approved and exists only while they keep free shell commands on. Whenever Wireless
+ * debugging is on, [keep] holds one connection for [shell] and the helper; [exec] always has its own, so that cancelling
  * it cannot cut anything else. Except [shell] and [exec], public functions are for the main thread.
  */
 object AdbLink {
@@ -153,7 +153,7 @@ object AdbLink {
         return port.get().takeIf { it > 0 }
     }
 
-    /* The connection kept ready while a session runs. */
+    /* The connection kept while Wireless debugging is on, for as long as this process lives. */
 
     private val connectLock = Any()
     /** The kept connection. It is only replaced under [connectLock]. */
@@ -162,7 +162,6 @@ object AdbLink {
     private val linkThread: ScheduledExecutorService by lazy { Executors.newSingleThreadScheduledExecutor() }
     /** Only touched on [linkThread]. */
     private var keeper: LinkKeeper? = null
-    private var unwatch: (() -> Unit)? = null
 
     @Volatile var linkState: LinkState = LinkState.DISABLED
         private set
@@ -170,7 +169,7 @@ object AdbLink {
         private set
 
     /** The state of the kept connection, for the AI and the settings screen. */
-    fun linkText(): String = if (!keeping) "No session is running, so a connection is made when it is needed."
+    fun linkText(): String = if (!keeping) "Needs Android 11 or later."
         else "${linkState.name}${if (linkDetail.isEmpty()) "" else ": $linkDetail"}"
 
     private fun onLink(work: (LinkKeeper) -> Unit) {
@@ -180,7 +179,7 @@ object AdbLink {
     /** Something the connection depends on changed. */
     fun changed() = onLink { it.refresh() }
 
-    /** Starts keeping a connection ready and watching for what affects it. */
+    /** Starts keeping a connection and watching for what affects it. */
     fun keep(context: Context) {
         if (Build.VERSION.SDK_INT < 30 || keeping) return
         keeping = true
@@ -198,19 +197,7 @@ object AdbLink {
         }
         val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-        val watching = runCatching { networks.registerNetworkCallback(wifi, callback) }.isSuccess
-        unwatch = {
-            app.contentResolver.unregisterContentObserver(observer)
-            if (watching) runCatching { networks.unregisterNetworkCallback(callback) }
-        }
-    }
-
-    fun release() {
-        if (!keeping) return
-        keeping = false
-        unwatch?.invoke()
-        unwatch = null
-        linkThread.execute { keeper?.stop(); keeper = null }
+        runCatching { networks.registerNetworkCallback(wifi, callback) }
     }
 
     private fun drop() {
@@ -221,15 +208,14 @@ object AdbLink {
     private class PhoneHost(private val app: Context) : LinkKeeper.Host {
         private var search: AdbMdns? = null
 
-        override fun allowed() = (app as App).config.adbAccess
-        override fun paired() = AdbLink.paired(app)
+        override fun hasKey() = AdbIdentity.exists(app)
         @Suppress("DEPRECATION")
         override fun wifi(): Boolean = app.getSystemService(ConnectivityManager::class.java).let { manager ->
             manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
         }
         override fun wireless() = wirelessSwitch(app)
         override fun healthy() = held?.let { runCatching { it.isConnected }.getOrDefault(false) } == true
-        override fun connect(announced: Int?): Attempt = connectQuietly(app, announced)
+        override fun connect(announced: Int?, search: Boolean): Attempt = connectQuietly(app, announced, search)
         override fun disconnect() = drop()
 
         override fun discovery(on: Boolean) {
@@ -257,34 +243,42 @@ object AdbLink {
     }
 
     /**
-     * One background attempt on the ports Android tells us about or that worked before. It never searches the
-     * phone's ports: that happens only when someone actually asks for something.
+     * One background attempt on the ports Android tells us about or that worked before. With [search] it then looks
+     * through this phone's ports, as a command would, for phones that announce nothing.
      */
-    private fun connectQuietly(context: Context, announced: Int?): Attempt {
+    private fun connectQuietly(context: Context, announced: Int?, search: Boolean): Attempt {
         return synchronized(connectLock) {
-        if (held?.isConnected == true) return Attempt.Connected
-        val property = propertyPort()
-        val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
-        val ports = listOfNotNull(announced, property, saved).distinct()
-        if (ports.isEmpty()) return Attempt.Failed("Android is not announcing the port. Test connection can find it.")
-        var why = ""
-        for (host in listOf(LOCAL) + ownAddresses()) for (port in ports) {
-            try {
-                val (adb, failure) = attempt(context, port, host)
-                if (adb != null) { held = adb; return Attempt.Connected }
-                why = failure
-            } catch (e: Exception) {
-                val rejected = e is AdbPairingRequiredException || e is AdbAuthenticationFailedException
-                // A remembered port may belong to something else by now, so only Android's own answer counts.
-                if (rejected && (port == announced || port == property)) {
-                    unpair(context)
-                    return Attempt.Rejected(LinkProblem.NOT_PAIRED.message)
+            if (held?.isConnected == true) return Attempt.Connected
+            detail = ""
+            val property = propertyPort()
+            val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
+            val ports = listOfNotNull(announced, property, saved).distinct()
+            var why = "Android is not announcing the port."
+            for (host in listOf(LOCAL) + ownAddresses()) for (port in ports) {
+                try {
+                    val (adb, failure) = attempt(context, port, host)
+                    if (adb != null) return keepOpen(context, adb)
+                    why = failure
+                } catch (e: Exception) {
+                    val refused = e is AdbPairingRequiredException || e is AdbAuthenticationFailedException
+                    // A remembered port may belong to something else by now, so only Android's own answer counts.
+                    if (refused && (port == announced || port == property)) {
+                        prefs(context).edit().putBoolean("paired", false).apply()
+                        return Attempt.Rejected(LinkProblem.NOT_PAIRED.message)
+                    }
+                    why = "port $port: ${e.javaClass.simpleName}"
                 }
-                why = "port $port: ${e.javaClass.simpleName}"
             }
+            if (search) runCatching { connectAny(context) }.getOrNull()?.let { return keepOpen(context, it.first) }
+            Attempt.Failed(why)
         }
-        return Attempt.Failed(why)
-        }
+    }
+
+    /** A connection Android accepted also proves the pairing, whatever was recorded before. */
+    private fun keepOpen(context: Context, adb: AdbIdentity): Attempt {
+        held = adb
+        prefs(context).edit().putBoolean("paired", true).apply()
+        return Attempt.Connected
     }
 
     private fun unpair(context: Context) {
@@ -692,11 +686,11 @@ object AdbLink {
         val app = context.applicationContext
         service = null
         prefs(app).edit().clear().apply()
-        changed()
         worker.execute {
-            drop()
             runCatching { helper?.destroy() }
             AdbIdentity.delete(app)
+            drop()
+            changed()
         }
         problem = null
     }

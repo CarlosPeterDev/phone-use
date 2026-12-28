@@ -71,6 +71,8 @@ internal class AdbIdentity private constructor(
         @Synchronized
         fun load(context: Context): AdbIdentity = if (file(context).exists()) read(context) else create(context)
 
+        fun exists(context: Context) = file(context).exists()
+
         /** Pairing again is the one time an unreadable key may be replaced. */
         @Synchronized
         fun loadForPairing(context: Context): AdbIdentity = runCatching { load(context) }.getOrElse { create(context) }

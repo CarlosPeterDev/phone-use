@@ -133,6 +133,13 @@ fun links(check: (Boolean, String) -> Unit) {
         k.announced(40001)
         check(k.state == LinkState.RETRY_WAIT && p.ports.size == 1, "no tight loop")
     }
+    // A command finds out that the key is no longer trusted.
+    setup().let { (p, k) ->
+        k.announced(40001)
+        p.paired = false
+        k.rejected()
+        check(k.state == LinkState.AUTHENTICATION_FAILED && !p.open && p.pending == 0, "a rejection from a command is shown")
+    }
     // Not allowed, not paired, stopped.
     setup { allowed = false }.let { (p, k) -> check(k.state == LinkState.DISABLED && !p.listening && p.pending == 0, "not allowed") }
     setup { paired = false }.let { (p, k) -> check(k.state == LinkState.PERMISSION_REQUIRED && p.ports.isEmpty(), "not paired") }

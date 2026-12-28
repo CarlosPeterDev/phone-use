@@ -289,7 +289,7 @@ object AdbLink {
 
     private fun unpair(context: Context) {
         prefs(context).edit().putBoolean("paired", false).apply()
-        changed()
+        onLink { it.rejected() }
     }
 
     /** The kept connection, or a new one. The flag says the caller owns it and must close it. */
@@ -488,6 +488,7 @@ object AdbLink {
             }
             if (expecting.arrived.await(20, TimeUnit.SECONDS)) return null
             detail += "; helper said: ${helperLog(adb)}"
+            drop()
             return LinkProblem.HELPER_FAILED
         } catch (e: AdbPairingRequiredException) {
             return LinkProblem.NOT_PAIRED
@@ -495,6 +496,7 @@ object AdbLink {
             return LinkProblem.NOT_PAIRED
         } catch (e: Exception) {
             Log.w(TAG, "could not start the helper: ${e.javaClass.simpleName}")
+            drop()
             detail += "; ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}"
             return LinkProblem.HELPER_FAILED
         } finally {
@@ -547,9 +549,12 @@ object AdbLink {
             val stream = try {
                 connection.first.openStream(line)
             } catch (e: java.io.IOException) {
-                // The kept connection had died. Nothing was sent, so it is safe to connect again, once.
-                if (connection.second) throw e
+                // The command may already have reached the phone, so only one that changes nothing is sent again.
+                val kept = !connection.second
                 drop()
+                if (!kept) throw e
+                if (what == null) throw ToolException("adb_uncertain",
+                    "The connection was lost while the command was being sent. It may or may not have run: check before trying again.")
                 connection = open(app) ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. ($detail)")
                 connection.first.openStream(line)
             }
@@ -575,13 +580,17 @@ object AdbLink {
             }
             if (reader.isAlive) {
                 runCatching { stream.close() }
+                drop()
                 throw ToolException("timeout", "The command did not finish within 25 seconds and was stopped.")
             }
             runCatching { stream.close() }
             val text = synchronized(out) { out.toString() }
             val code = EXIT_LINE.find(text)
             val body = text.replace(EXIT_LINE, "").trim()
-            if (code == null) throw ToolException("adb_failed", "The shell gave no exit status. Output: ${body.take(500)}")
+            if (code == null) {
+                drop()
+                throw ToolException("adb_failed", "The shell gave no exit status. Output: ${body.take(500)}")
+            }
             if (code.groupValues[1] != "0") {
                 val (kind, message) = AdbCommands.failure(what, code.groupValues[1].toIntOrNull() ?: -1, body)
                 throw ToolException(kind, message)

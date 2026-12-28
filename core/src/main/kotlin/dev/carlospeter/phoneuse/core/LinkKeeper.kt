@@ -70,6 +70,12 @@ class LinkKeeper(private val host: Host) {
         evaluate()
     }
 
+    /** Android turned the key down somewhere else, such as while running a command. */
+    fun rejected() {
+        rejected = true
+        refresh()
+    }
+
     /** The advertised port appeared, or null when the service went away. */
     fun announced(port: Int?) {
         if (!running) return

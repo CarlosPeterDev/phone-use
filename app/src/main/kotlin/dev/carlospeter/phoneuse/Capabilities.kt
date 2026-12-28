@@ -22,32 +22,52 @@ private fun granted(ok: Boolean, how: String) = if (ok) state("available") else 
 /** One value, or why it could not be read. */
 private fun read(value: () -> Any?): Any? = runCatching(value).getOrElse { state("detection_failed", it.javaClass.simpleName) }
 
-/** The size of the files under [root]. Links are not followed, so nothing outside is counted. */
-private fun size(root: File): Long {
-    if (!root.exists()) return 0
-    var total = 0L
+/** Calls [each] for every file under [root]. Links are not followed, so nothing outside is counted. */
+private fun walk(root: File, each: (java.nio.file.Path, Long) -> Unit) {
+    if (!root.exists()) return
     Files.walkFileTree(root.toPath(), object : SimpleFileVisitor<java.nio.file.Path>() {
         override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): FileVisitResult {
-            if (attrs.isRegularFile) total += attrs.size()
+            if (attrs.isRegularFile) each(file, attrs.size())
             return FileVisitResult.CONTINUE
         }
         override fun visitFileFailed(file: java.nio.file.Path, exc: java.io.IOException) = FileVisitResult.CONTINUE
+        override fun postVisitDirectory(dir: java.nio.file.Path, exc: java.io.IOException?) = FileVisitResult.CONTINUE
     })
-    return total
 }
 
-/** Phone Use's own footprint, part by part. */
+/** Phone Use's own footprint, part by part, reading its data folder once. */
 private fun footprint(context: android.content.Context): Map<String, Any?> {
     val info = context.applicationInfo
-    val linux = File(context.filesDir, "linux")
+    val linux = File(context.filesDir, "linux").toPath()
+    val pip = linux.resolve("root/.cache/pip")
+    val apk = linux.resolve("var/cache/apk")
+    val cache = context.cacheDir.toPath()
+    var sandbox = 0L
+    var pipBytes = 0L
+    var apkBytes = 0L
+    var cached = 0L
+    var other = 0L
+    walk(context.dataDir) { file, bytes ->
+        when {
+            file.startsWith(linux) -> {
+                sandbox += bytes
+                if (file.startsWith(pip)) pipBytes += bytes
+                if (file.startsWith(apk)) apkBytes += bytes
+            }
+            file.startsWith(cache) -> cached += bytes
+            else -> other += bytes
+        }
+    }
+    var libraries = 0L
+    walk(File(info.nativeLibraryDir)) { _, bytes -> libraries += bytes }
     return linkedMapOf(
         "apk_bytes" to (listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()).sumOf { File(it).length() },
-        "native_libraries_bytes" to size(File(info.nativeLibraryDir)),
-        "linux_sandbox_bytes" to size(linux),
-        "linux_pip_cache_bytes" to size(File(linux, "root/.cache/pip")),
-        "linux_apk_cache_bytes" to size(File(linux, "var/cache/apk")),
-        "other_app_data_bytes" to size(context.dataDir) - size(linux) - size(context.cacheDir),
-        "cache_bytes" to size(context.cacheDir),
+        "native_libraries_bytes" to libraries,
+        "linux_sandbox_bytes" to sandbox,
+        "linux_pip_cache_bytes" to pipBytes,
+        "linux_apk_cache_bytes" to apkBytes,
+        "other_app_data_bytes" to other,
+        "cache_bytes" to cached,
         "note" to "The sandbox starts as a minimal Alpine system; anything more was added inside it (apk add, pip). " +
             "pip cache purge and apk cache clean free its caches."
     )

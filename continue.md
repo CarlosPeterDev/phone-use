@@ -1,5 +1,10 @@
 # Engineering handoff (2026-12-27)
 
+## 2.6.0 (PR #3 and #4, merged)
+Connection kept by `core/LinkKeeper.kt` whenever Wireless debugging is on; see `docs/WIRELESS_ADB.md` for design and the
+device checklist. The owner asked to release before reporting a physical-device test. Not confirmed: that an open
+connection stops the phones that switch Wireless debugging off by themselves.
+
 ## 2.5.0 (branch `feature/2.5`, PR #2)
 Added: `shell` action (`ShellActions.kt`, `AdbLink.exec`, ADB shell protocol v2), `core/Jobs.kt`, `core/Shell.kt` (parser and
 policy), `core/ReleaseSections.kt`, `core/SafeFiles.kt`, `core/Redact.kt`, `Capabilities.kt`, diagnostics report.

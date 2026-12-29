@@ -1,14 +1,17 @@
 # Changelog
 
-## Unreleased
-### What's New
-- Phone Use connects as soon as Wireless debugging is on and reconnects by itself, with its state shown.
-- The capability report names the switch that is off and shows Phone Use's storage part by part.
-### Bug Fixes
+## 2.6.0
+
+What's new:
+- Phone Use connects as soon as Wireless debugging is on, without waiting for the AI or a session, and reconnects by itself.
+- The Wireless debugging screen shows the state of the connection.
+- The AI's capability report names the switch that is off and shows Phone Use's storage part by part.
+
+Fixed:
 - A saved pairing key is no longer replaced when it cannot be read for a moment.
 - Listing installed apps works on phones with a work profile or a second user.
 - A missing file, a forbidden one and a lost connection are now reported differently.
-- A failed connection no longer makes the background search the phone's ports.
+- Switching Wireless debugging off for the AI also stops a command that is running.
 
 ## 2.5.0
 

@@ -64,14 +64,12 @@ flowchart TD
     H --> A
 ```
 
-### Highlights in v2.5.0
+### Highlights in v2.6.0
 
-- **Free ADB shell:** optional, off by default, approved on the phone, with structured results and jobs you can stop.
-- **Focused update screen:** only What's New and Fixed.
-- **Safer files:** replacing and copying never leaves half a file.
-- **Capability report:** the AI can ask what this phone can actually do right now.
-- **Picked folders:** choose folders with Android's own picker and the AI can work in them.
-- **Phone status:** one screen for what works now, with a side bar layout on tablets.
+- **Stays connected:** connects as soon as Wireless debugging is on, and reconnects by itself.
+- **Clear state:** the Wireless debugging screen shows whether the connection is up, and why not.
+- **Safer pairing:** a key that cannot be read for a moment is no longer replaced.
+- **Clearer errors:** a missing file, a forbidden one and a lost connection are told apart.
 
 [Read the release notes](https://github.com/CarlosPeterDev/phone-use/releases/latest).
 

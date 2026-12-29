@@ -93,7 +93,7 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
         Panel("What the AI may do") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Let the AI use it"), Modifier.weight(1f))
-                Switch(access, { access = it; config.adbAccess = it; if (!it) { App.instance.jobs.cancelAll(); Thread { App.instance.virtual.close() }.start() } })
+                Switch(access, { access = it; config.adbAccess = it; if (!it) { AdbLink.revoke(); App.instance.jobs.cancelAll(); Thread { App.instance.virtual.close() }.start() } })
             }
             Note(tr("Phone Use stays connected while Wireless debugging is on. The AI uses it only when this is switched on."))
             Note("A virtual display, and fixed file and app queries (those also need Full control). Reading other apps' folders asks you first.", Warn)
@@ -107,6 +107,7 @@ internal fun WirelessScreen(resumes: Int, go: (String) -> Unit) {
         }
         if (paired) Secondary("Forget pairing and delete the key") {
             Thread { App.instance.virtual.close() }.start()
+            AdbLink.revoke()
             AdbLink.forget(context)
             access = false
             config.adbAccess = false

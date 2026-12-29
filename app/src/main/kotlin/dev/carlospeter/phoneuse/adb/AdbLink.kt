@@ -590,6 +590,7 @@ object AdbLink {
                 // The command may already have reached the phone, so only one that changes nothing is sent again.
                 val kept = !connection.second
                 drop()
+                busy -= connection.first
                 checkAllowed(since)
                 if (!kept) throw e
                 if (what == null) throw ToolException("adb_uncertain",

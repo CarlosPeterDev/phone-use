@@ -85,6 +85,9 @@ fun links(check: (Boolean, String) -> Unit) {
     setup().let { (p, k) ->
         p.pass(600_000)
         check(p.ports.size in 35..50 && p.searches == 1, "keeps trying, one search: ${p.ports.size}/${p.searches}")
+        k.refresh()
+        p.pass(60_000)
+        check(p.searches == 2, "a network change allows another search")
         p.switch = false
         k.refresh()
         val before = p.ports.size
@@ -92,7 +95,7 @@ fun links(check: (Boolean, String) -> Unit) {
         check(p.ports.size == before, "no attempts while off")
         p.switch = true
         p.pass(60_000)
-        check(p.searches == 2, "one more search the next time")
+        check(p.searches == 3, "one more search the next time")
     }
     check((1..20).map(LinkKeeper::delay).let { it.first() == 1_000L && it.max() == 15_000L }, "quick at first, then every 15 s")
     // A switch that cannot be read is asked less often.

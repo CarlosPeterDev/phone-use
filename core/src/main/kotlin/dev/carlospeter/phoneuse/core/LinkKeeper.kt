@@ -44,7 +44,7 @@ class LinkKeeper(private val host: Host) {
     private var announced: Int? = null
     private var failures = 0
     private var rejected = false
-    /** The one port search allowed each time the switch comes on has been used. */
+    /** The one port search allowed since something last changed has been used. */
     private var searched = false
     private var listening = false
     private var cancel: (() -> Unit)? = null
@@ -92,6 +92,8 @@ class LinkKeeper(private val host: Host) {
     private fun reset() {
         failures = 0
         rejected = false
+        // Something changed, so the port may have too.
+        searched = false
         unschedule()
     }
 

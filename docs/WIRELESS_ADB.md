@@ -15,8 +15,8 @@ process: a running session or the accessibility service keeps that alive; otherw
 | RETRY_WAIT | 1, 2, 4, 8 s, then every 15 s while the switch is on | |
 | AUTHENTICATION_FAILED | Android refused the key | tries once a minute; pair again |
 
-No wake lock, alarm or heartbeat command. The ports are searched at most once each time the switch comes on, after
-two failed attempts.
+No wake lock, alarm or heartbeat command. The ports are searched at most once after each change (switch, Wi-Fi,
+advertisement), after two failed attempts.
 
 ## Root causes found (2.5.0)
 | Observation | Cause | Kind |

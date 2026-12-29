@@ -20,6 +20,8 @@ object Arabic {
         "Connection: %s" to "الاتصال: %s",
         "Allow notifications for Phone Use in Android's settings, then tap Start pairing again." to
             "اسمح بإشعارات Phone Use من إعدادات Android، ثم اضغط «بدء الاقتران» مرة أخرى.",
+        "Phone Use stays connected while Wireless debugging is on. The AI uses it only when this is switched on." to
+            "يظل Phone Use متصلًا ما دام تصحيح الأخطاء اللاسلكي مفعّلًا. ولا يستخدمه الذكاء الاصطناعي إلا عند تفعيل هذا الخيار.",
         "Test connection" to
             "اختبار الاتصال",
         "Testing…" to

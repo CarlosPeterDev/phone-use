@@ -55,6 +55,8 @@ class App : Application() {
             override fun save(text: String) { config.oauthState = text }
         }, { config.passwordHash }, log = config::log)
         Updater.schedule(this, config.checkUpdates)
+        // Some phones switch Wireless debugging off again when nothing connects, so this does not wait for a session.
+        dev.carlospeter.phoneuse.adb.AdbLink.keep(this)
         // Once each time the app comes to the front, whether it was just opened or had stayed in the background.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

@@ -59,8 +59,8 @@ private const val HELPER_LOG = "/data/local/tmp/phoneuse_helper.log"
 /**
  * Phone Use's own connection to this phone's Wireless debugging. It is used for pairing, starting
  * [DisplayService], [shell], which runs one fixed command built by [AdbCommands], and [exec], which runs a
- * command the owner approved and exists only while they keep free shell commands on. While a session runs,
- * [keep] holds one connection ready for [shell] and the helper; [exec] always has its own, so that cancelling
+ * command the owner approved and exists only while they keep free shell commands on. Whenever Wireless
+ * debugging is on, [keep] holds one connection for [shell] and the helper; [exec] always has its own, so that cancelling
  * it cannot cut anything else. Except [shell] and [exec], public functions are for the main thread.
  */
 object AdbLink {
@@ -153,7 +153,7 @@ object AdbLink {
         return port.get().takeIf { it > 0 }
     }
 
-    /* The connection kept ready while a session runs. */
+    /* The connection kept while Wireless debugging is on, for as long as this process lives. */
 
     private val connectLock = Any()
     /** The kept connection. It is only replaced under [connectLock]. */
@@ -162,7 +162,6 @@ object AdbLink {
     private val linkThread: ScheduledExecutorService by lazy { Executors.newSingleThreadScheduledExecutor() }
     /** Only touched on [linkThread]. */
     private var keeper: LinkKeeper? = null
-    private var unwatch: (() -> Unit)? = null
 
     @Volatile var linkState: LinkState = LinkState.DISABLED
         private set
@@ -170,7 +169,7 @@ object AdbLink {
         private set
 
     /** The state of the kept connection, for the AI and the settings screen. */
-    fun linkText(): String = if (!keeping) "No session is running, so a connection is made when it is needed."
+    fun linkText(): String = if (!keeping) "Needs Android 11 or later."
         else "${linkState.name}${if (linkDetail.isEmpty()) "" else ": $linkDetail"}"
 
     private fun onLink(work: (LinkKeeper) -> Unit) {
@@ -180,7 +179,7 @@ object AdbLink {
     /** Something the connection depends on changed. */
     fun changed() = onLink { it.refresh() }
 
-    /** Starts keeping a connection ready and watching for what affects it. */
+    /** Starts keeping a connection and watching for what affects it. */
     fun keep(context: Context) {
         if (Build.VERSION.SDK_INT < 30 || keeping) return
         keeping = true
@@ -198,19 +197,24 @@ object AdbLink {
         }
         val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-        val watching = runCatching { networks.registerNetworkCallback(wifi, callback) }.isSuccess
-        unwatch = {
-            app.contentResolver.unregisterContentObserver(observer)
-            if (watching) runCatching { networks.unregisterNetworkCallback(callback) }
-        }
+        runCatching { networks.registerNetworkCallback(wifi, callback) }
     }
 
-    fun release() {
-        if (!keeping) return
-        keeping = false
-        unwatch?.invoke()
-        unwatch = null
-        linkThread.execute { keeper?.stop(); keeper = null }
+    /** Connections a command is using right now. */
+    private val busy: MutableSet<AdbIdentity> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Goes up each time the owner takes access away, so that work that began before it does not carry on. */
+    @Volatile private var revocations = 0
+
+    private fun checkAllowed(since: Int) {
+        if (since != revocations) throw ToolException("adb_unavailable", "The owner switched Wireless debugging off for the AI.")
+    }
+
+    /** Stops the commands that are running. An idle connection is kept. */
+    fun revoke() {
+        revocations++
+        val running = busy.toList()
+        // Closing blocks on a busy connection, so it is not done on the caller's thread.
+        Thread { running.forEach { runCatching { it.disconnect() } }; changed() }.start()
     }
 
     private fun drop() {
@@ -221,15 +225,14 @@ object AdbLink {
     private class PhoneHost(private val app: Context) : LinkKeeper.Host {
         private var search: AdbMdns? = null
 
-        override fun allowed() = (app as App).config.adbAccess
-        override fun paired() = AdbLink.paired(app)
+        override fun hasKey() = AdbIdentity.exists(app)
         @Suppress("DEPRECATION")
         override fun wifi(): Boolean = app.getSystemService(ConnectivityManager::class.java).let { manager ->
             manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
         }
         override fun wireless() = wirelessSwitch(app)
         override fun healthy() = held?.let { runCatching { it.isConnected }.getOrDefault(false) } == true
-        override fun connect(announced: Int?): Attempt = connectQuietly(app, announced)
+        override fun connect(announced: Int?, search: Boolean): Attempt = connectQuietly(app, announced, search)
         override fun disconnect() = drop()
 
         override fun discovery(on: Boolean) {
@@ -257,34 +260,53 @@ object AdbLink {
     }
 
     /**
-     * One background attempt on the ports Android tells us about or that worked before. It never searches the
-     * phone's ports: that happens only when someone actually asks for something.
+     * One background attempt on the ports Android tells us about or that worked before. With [search] it then looks
+     * through this phone's ports, as a command would, for phones that announce nothing.
      */
-    private fun connectQuietly(context: Context, announced: Int?): Attempt {
+    private fun connectQuietly(context: Context, announced: Int?, search: Boolean): Attempt {
         return synchronized(connectLock) {
-        if (held?.isConnected == true) return Attempt.Connected
-        val property = propertyPort()
-        val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
-        val ports = listOfNotNull(announced, property, saved).distinct()
-        if (ports.isEmpty()) return Attempt.Failed("Android is not announcing the port. Test connection can find it.")
-        var why = ""
-        for (host in listOf(LOCAL) + ownAddresses()) for (port in ports) {
-            try {
-                val (adb, failure) = attempt(context, port, host)
-                if (adb != null) { held = adb; return Attempt.Connected }
-                why = failure
-            } catch (e: Exception) {
-                val rejected = e is AdbPairingRequiredException || e is AdbAuthenticationFailedException
-                // A remembered port may belong to something else by now, so only Android's own answer counts.
-                if (rejected && (port == announced || port == property)) {
-                    unpair(context)
+            if (held?.isConnected == true) return Attempt.Connected
+            detail = ""
+            val property = propertyPort()
+            val saved = prefs(context).getInt("port", -1).takeIf { it > 0 }
+            val ports = listOfNotNull(announced, property, saved).distinct()
+            var why = "Android is not announcing the port."
+            for (host in listOf(LOCAL) + ownAddresses()) for (port in ports) {
+                try {
+                    val (adb, failure) = attempt(context, port, host)
+                    if (adb != null) return keepOpen(context, adb)
+                    why = failure
+                } catch (e: Exception) {
+                    val refused = e is AdbPairingRequiredException || e is AdbAuthenticationFailedException
+                    // A remembered port may belong to something else by now, so only Android's own answer counts.
+                    if (refused && (port == announced || port == property)) {
+                        prefs(context).edit().putBoolean("paired", false).apply()
+                        return Attempt.Rejected(LinkProblem.NOT_PAIRED.message)
+                    }
+                    why = "port $port: ${e.javaClass.simpleName}"
+                }
+            }
+            if (search) {
+                try {
+                    connectAny(context)?.let { return keepOpen(context, it.first) }
+                } catch (e: Exception) {
+                    noteRefusal(e)
+                    why = "search: ${e.javaClass.simpleName}"
+                }
+                if (refusedInSearch) {
+                    prefs(context).edit().putBoolean("paired", false).apply()
                     return Attempt.Rejected(LinkProblem.NOT_PAIRED.message)
                 }
-                why = "port $port: ${e.javaClass.simpleName}"
             }
+            Attempt.Failed(why)
         }
-        return Attempt.Failed(why)
-        }
+    }
+
+    /** A connection Android accepted also proves the pairing, whatever was recorded before. */
+    private fun keepOpen(context: Context, adb: AdbIdentity): Attempt {
+        held = adb
+        prefs(context).edit().putBoolean("paired", true).apply()
+        return Attempt.Connected
     }
 
     private fun unpair(context: Context) {
@@ -404,9 +426,17 @@ object AdbLink {
     }
 
     /** Connects to the first port that answers. Returns the connected identity and port, or sets a problem. */
+    /** The last search met a port where Android refused the key. */
+    @Volatile private var refusedInSearch = false
+
+    private fun noteRefusal(e: Throwable) {
+        if (e is AdbPairingRequiredException || e is AdbAuthenticationFailedException) refusedInSearch = true
+    }
+
     private fun connectAny(context: Context): Pair<AdbIdentity, Int>? {
         return synchronized(connectLock) {
         problem = null
+        refusedInSearch = false
         // While a connection is held, its port is known to be good, so nothing needs to be looked up.
         val known = prefs(context).getInt("port", -1)
         if (held?.isConnected == true && known > 0) attempt(context, known).first?.let { return it to known }
@@ -424,14 +454,14 @@ object AdbLink {
         val others = openPorts() - ports.toSet()
         detail += "; searched this phone: ${others.size} other open port(s)"
         for (port in others) {
-            val (adb, failure) = runCatching { attempt(context, port) }.getOrElse { null to "port $port: ${it.javaClass.simpleName}" }
+            val (adb, failure) = runCatching { attempt(context, port) }.getOrElse { noteRefusal(it); null to "port $port: ${it.javaClass.simpleName}" }
             if (adb != null) return adb to port
             lastFailure = failure
         }
         // Last resort: the same ports at the phone's own network address, for phones that refuse the loopback one.
         for (host in ownAddresses()) {
             for (port in (ports + openPorts(host)).distinct()) {
-                val (adb, failure) = runCatching { attempt(context, port, host) }.getOrElse { null to "port $port: ${it.javaClass.simpleName}" }
+                val (adb, failure) = runCatching { attempt(context, port, host) }.getOrElse { noteRefusal(it); null to "port $port: ${it.javaClass.simpleName}" }
                 if (adb != null) return adb to port
                 lastFailure = failure
             }
@@ -531,7 +561,13 @@ object AdbLink {
      * Runs one command that [AdbCommands] built (never text from a model) as the shell user and returns its
      * output. Call off the main thread. Throws [ToolException] with a message fit to show when it cannot.
      */
-    fun shell(context: Context, command: String, what: AdbCommands.Read? = null): String = synchronized(shellLock) {
+    fun shell(context: Context, command: String, what: AdbCommands.Read? = null): String {
+        val since = revocations
+        return synchronized(shellLock) { locked(context, command, what, since) }
+    }
+
+    private fun locked(context: Context, command: String, what: AdbCommands.Read?, since: Int): String {
+        checkAllowed(since)
         check(Looper.myLooper() != Looper.getMainLooper()) { "shell() blocks and must not run on the main thread" }
         val app = context.applicationContext
         if (!paired(app)) throw ToolException("adb_not_paired", "Phone Use is not paired with Wireless debugging. The owner pairs it in Settings, Wireless debugging.")
@@ -545,6 +581,8 @@ object AdbLink {
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
         } ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. ${problem?.message ?: ""} ($detail)".replace("  ", " "))
         try {
+            busy += connection.first
+            checkAllowed(since)
             val line = "shell:$command; echo \"[exit \$?]\""
             val stream = try {
                 connection.first.openStream(line)
@@ -552,10 +590,14 @@ object AdbLink {
                 // The command may already have reached the phone, so only one that changes nothing is sent again.
                 val kept = !connection.second
                 drop()
+                busy -= connection.first
+                checkAllowed(since)
                 if (!kept) throw e
                 if (what == null) throw ToolException("adb_uncertain",
                     "The connection was lost while the command was being sent. It may or may not have run: check before trying again.")
                 connection = open(app) ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. ($detail)")
+                busy += connection.first
+                checkAllowed(since)
                 connection.first.openStream(line)
             }
             val out = StringBuilder()
@@ -585,6 +627,7 @@ object AdbLink {
             }
             runCatching { stream.close() }
             val text = synchronized(out) { out.toString() }
+            checkAllowed(since)
             val code = EXIT_LINE.find(text)
             val body = text.replace(EXIT_LINE, "").trim()
             if (code == null) {
@@ -595,7 +638,7 @@ object AdbLink {
                 val (kind, message) = AdbCommands.failure(what, code.groupValues[1].toIntOrNull() ?: -1, body)
                 throw ToolException(kind, message)
             }
-            body.ifEmpty { "Done." }
+            return body.ifEmpty { "Done." }
         } catch (e: AdbPairingRequiredException) {
             prefs(app).edit().putBoolean("paired", false).apply()
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
@@ -605,6 +648,7 @@ object AdbLink {
         } catch (e: java.io.IOException) {
             throw ToolException("adb_unreachable", "The connection to Wireless debugging was lost.")
         } finally {
+            busy -= connection.first
             if (connection.second) runCatching { connection.first.disconnect() }
         }
     }
@@ -625,6 +669,7 @@ object AdbLink {
             unpair(app)
             throw ToolException("adb_not_paired", LinkProblem.NOT_PAIRED.message)
         }
+        val since = revocations
         val identity = synchronized(shellLock) {
             try {
                 connectAny(app)?.first
@@ -635,14 +680,17 @@ object AdbLink {
             }
         } ?: throw ToolException("adb_unreachable", "Could not connect to Wireless debugging. It may be off after a restart or a Wi-Fi change. ($detail)")
         try {
+            busy += identity
+            checkAllowed(since)
             val quoted = "'" + command.replace("'", "'\\''") + "'"
             val stream = identity.openStream("shell,v2,raw:timeout -s 9 ${seconds + 3} sh -c $quoted")
             onCancel {
                 // Closing blocks on a busy connection, so it is not done on the caller's thread.
                 Thread { runCatching { stream.close() }; runCatching { identity.disconnect() } }.start()
             }
-            return ShellProtocol.read(stream.openInputStream(), out, err)
+            return ShellProtocol.read(stream.openInputStream(), out, err).also { checkAllowed(since) }
         } finally {
+            busy -= identity
             runCatching { identity.disconnect() }
         }
     }
@@ -692,11 +740,11 @@ object AdbLink {
         val app = context.applicationContext
         service = null
         prefs(app).edit().clear().apply()
-        changed()
         worker.execute {
-            drop()
             runCatching { helper?.destroy() }
             AdbIdentity.delete(app)
+            drop()
+            changed()
         }
         problem = null
     }

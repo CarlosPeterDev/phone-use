@@ -57,13 +57,26 @@ object ShellPolicy {
 
     private val removes = Regex("$START(?:rm|rmdir|unlink|shred|truncate|mv|dd)(?=\\s|$)|\\bfind\\b.*\\s-(?:delete|exec)\\b")
 
+    private const val SHARED = "[\"']?/(?:sdcard|storage)"
+
+    /** A file in storage emptied or replaced: a redirect into it, or a copy, link or tee whose target it is. */
+    private val overwrites = Regex(
+        "(?<![>&])>\\|?\\s*$SHARED|$START(?:cp|install|ln|rsync)\\s[^;&|\\n]*\\s$SHARED[^\\s;&|]*\\s*(?=$|[;&|\\n)}])" +
+            "|$START(?:tee)\\s+(?!-a\\b)(?:-\\S+\\s+)*$SHARED"
+    )
+    private val writesAnywhere = Regex("(?<![>&])>(?![>&]|\\s*/dev/null)|$START(?:cp|install|ln|rsync|tee)(?=\\s|$)")
+
     /**
      * Whether a command in the phone's Linux looks as if it removes or overwrites things in the phone's own
      * storage, so the owner's rule for deleting applies to it too.
      */
     fun deletesShared(command: String): Boolean {
         val text = command.replace("\\\n", "").replace("\\", "")
-        return ("/sdcard" in text || "/storage" in text) && removes.containsMatchIn(text)
+        if ("/sdcard" !in text && "/storage" !in text) return false
+        // After moving there, a plain file name is in the phone's storage too.
+        val inside = Regex("\\bcd\\s+[\"']?/(sdcard|storage)").containsMatchIn(text)
+        return removes.containsMatchIn(text) || overwrites.containsMatchIn(text) ||
+            (inside && writesAnywhere.containsMatchIn(text))
     }
 
     /** Null when [command] may be offered to the owner, else why not. */

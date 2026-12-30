@@ -153,7 +153,9 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     private fun labelOf(n: AccessibilityNodeInfo): String {
         var label = own(n)
         if (label.isBlank() && (n.isClickable || n.isCheckable)) label = inner(n, 0)
-        return label.replace('\n', ' ').take(120)
+        label = label.replace('\n', ' ').take(120)
+        // Hidden where it is read, so no action can hand a code from the notification shade to the AI.
+        return if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(label) else label
     }
 
     /** The visible controls and texts, and whether there were more than fit. It changes nothing the client relies on. */
@@ -181,7 +183,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
     private fun window(s: ScreenService) = s.root() ?: throw ToolException("no_window", "Android reports no readable window right now")
 
     /** One line for each element, as get_screen lists them. */
-    private fun lines(found: List<Element>, pkg: String): String {
+    private fun lines(found: List<Element>): String {
         val (w, h) = screenSize()
         val text = StringBuilder()
         found.forEachIndexed { i, e ->
@@ -193,10 +195,8 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 if (n.isSelected) "selected" else null, if (n.isFocused) "focused" else null,
                 if (!n.isEnabled) "disabled" else null
             )
-            // Notifications in the shade can carry one-time codes, which get_notifications hides too.
-            val label = if (pkg == "com.android.systemui") ScreenText.hideCodes(e.label) else e.label
             text.append('[').append(i + 1).append("] ").append(n.className?.toString()?.substringAfterLast('.') ?: "View")
-                .append(" \"").append(label).append('"')
+                .append(" \"").append(e.label).append('"')
             if (e.id.isNotEmpty()) text.append(" id=\"").append(e.id).append('"')
             text.append(" at ").append(e.bounds.centerX() * 1000 / w).append(',').append(e.bounds.centerY() * 1000 / h)
             if (traits.isNotEmpty()) text.append(' ').append(traits.joinToString(" "))
@@ -207,14 +207,20 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
 
     /** What is on screen as text, without renumbering the elements the client holds. */
     internal fun describeScreen(s: ScreenService): String {
-        val root = window(s)
-        return lines(collect(root).first, root.packageName?.toString() ?: "")
+        return lines(collect(window(s)).first)
     }
 
     /** The smallest thing under a pixel, without renumbering the elements the client holds. */
-    internal fun under(s: ScreenService, x: Float, y: Float): Element? = s.root()?.let { root ->
-        collect(root).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
+    internal fun under(s: ScreenService, x: Float, y: Float): Element? =
+        // With no window to read there is no telling what is there, so this fails instead of answering "nothing".
+        collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
             .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
+
+    /** A sideways stroke that starts on a risky control may be a slider such as "slide to pay". */
+    internal fun guardSideways(s: ScreenService, from: Pair<Float, Float>, to: Pair<Float, Float>) {
+        if (kotlin.math.abs(to.first - from.first) <= kotlin.math.abs(to.second - from.second)) return
+        val label = under(s, from.first, from.second)?.name.orEmpty()
+        if (Sensitive.needsConfirmation(label)) guard(s, label)
     }
 
     internal fun readScreen(s: ScreenService): String {
@@ -226,7 +232,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         val little = if (found.count { it.label.isNotBlank() } >= 3) "" else
             "Little can be read here (a game, map, video or custom drawing). Use screenshot if it is allowed.\n"
         val cut = if (more) "More is on screen than the $MAX_ELEMENTS listed. Use scroll_to, or wait_for_element with a name.\n" else ""
-        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$little$cut${lines(found, pkg)}"
+        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$little$cut${lines(found)}"
     }
 
     /** The element the client means, only while it still says what it said when the client saw it. */
@@ -421,11 +427,11 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             if (s.onOverlay(from.first.toInt(), from.second.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
             val dx = to.first - from.first
             val dy = to.second - from.second
-            val label = { under(s, from.first, from.second)?.name.orEmpty() }
             // A swipe that barely moves is a press, so it is asked about like a tap. A sideways one that starts
             // on a risky control may be a slider such as "slide to pay".
-            if (ScreenText.isPress(dx, dy, 24 * context.resources.displayMetrics.density)) guard(s, label())
-            else if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) label().let { if (Sensitive.needsConfirmation(it)) guard(s, it) }
+            if (ScreenText.isPress(dx, dy, 24 * context.resources.displayMetrics.density)) {
+                guard(s, under(s, from.first, from.second)?.name.orEmpty())
+            } else guardSideways(s, from, to)
             s.gesture(Path().apply { moveTo(from.first, from.second); lineTo(to.first, to.second) }, 300)
             done(s, "Swiped.")
         },

@@ -27,8 +27,10 @@ fun safety(check: (Boolean, String) -> Unit) {
         check(!Sensitive.needsConfirmation(label), "does not ask for $label")
     }
 
-    check(ScreenText.sameControl("Inbox 3", "Inbox 4") && ScreenText.sameControl("Pause 0:41", "Pause 0:42"), "counters are not a change")
+    check(ScreenText.sameControl("Inbox (3)", "Inbox (4)") && ScreenText.sameControl("Chats, 2 unread", "Chats, 5 unread") && ScreenText.sameControl("Pause 0:41", "Pause 0:42"), "counters are not a change")
     check(!ScreenText.sameControl("Archive", "Delete"), "another label is a change")
+    check(!ScreenText.sameControl("Call +1-555-0101", "Call +1-555-0102") && !ScreenText.sameControl("Item 1", "Item 2") &&
+        !ScreenText.sameControl("Pay 10.00", "Pay 90.00"), "numbers that identify a row are a change")
     check(ScreenText.isSearchBox("Search or type URL", "com.android.chrome:id/url_bar", null), "address bar")
     check(ScreenText.isSearchBox(null, "a:id/searchField", null) && ScreenText.isSearchBox("بحث", null, null), "search boxes")
     check(!ScreenText.isSearchBox("Email address", "a:id/address", null) && !ScreenText.isSearchBox("Message", null, null), "an e-mail address is not a search")
@@ -38,10 +40,10 @@ fun safety(check: (Boolean, String) -> Unit) {
     check(ScreenText.preview(long).let { "rm -rf /sdcard/x" in it && "characters not shown" in it && it.length < 360 }, "the end of a long command is shown")
     check("482913" !in ScreenText.hideCodes("Your code is 482913") && ScreenText.hideCodes("Meet at 1800") == "Meet at 1800", "codes hidden")
 
-    for (command in listOf("rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
+    for (command in listOf(": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
         check(ShellPolicy.deletesShared(command), "deletes in storage: $command")
     }
-    for (command in listOf("rm -rf /tmp/build", "cat /sdcard/Download/a.txt", "apk add python3")) {
+    for (command in listOf("cp /sdcard/a.txt /tmp/a", "echo x >> /sdcard/log", "cat /sdcard/a > /tmp/b", "rm -rf /tmp/build", "cat /sdcard/Download/a.txt", "apk add python3")) {
         check(!ShellPolicy.deletesShared(command), "no storage delete: $command")
     }
     for (command in listOf("wm dismiss-keyguard", "locksettings clear", "input tap 1 1")) {

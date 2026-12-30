@@ -6,12 +6,15 @@ object ScreenText {
     fun idWords(id: String?): String = id.orEmpty().substringAfterLast('/')
         .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ').trim()
 
+    /** Numbers that change by themselves: clock times, percentages, and badge counts. */
+    private val volatile = Regex("\\d{1,2}:\\d{2}(:\\d{2})?|\\d{1,3}\\s?%|\\(\\d{1,4}\\+?\\)|\\b\\d{1,4}\\+?(?= (new|unread|messages?|notifications?)\\b)")
+
     /**
-     * Whether a control still says what it said when the client saw it. Digits are ignored, so counters and
-     * clocks do not count as a change; a recycled list row that now shows something else does.
+     * Whether a control still says what it said when the client saw it. Only numbers that tick by themselves are
+     * ignored: a phone number, an amount or "Item 2" can be all that tells one row of a list from another.
      */
     fun sameControl(seen: String, now: String): Boolean {
-        fun core(s: String) = s.replace(Regex("[\\p{Nd}:.,%]+"), "").replace(Regex("\\s+"), " ").trim()
+        fun core(s: String) = s.replace(volatile, "#").replace(Regex("\\s+"), " ").trim()
         return core(seen) == core(now)
     }
 

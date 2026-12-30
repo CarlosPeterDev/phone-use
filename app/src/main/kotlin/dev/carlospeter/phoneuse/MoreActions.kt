@@ -33,6 +33,10 @@ private val duration = Param("duration_ms", Type.INTEGER, "How long, in millisec
 private val timeout = Param("timeout", Type.INTEGER, "Seconds to wait, up to 60")
 private val appParam = Param("app", Type.STRING, "Name or package", required = true)
 
+/** A node's words as they may be given to the AI: codes in the notification shade stay hidden. */
+private fun shown(n: AccessibilityNodeInfo, text: CharSequence?): String =
+    text?.toString().orEmpty().let { if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(it) else it }
+
 /** Where a finger goes to look further in [direction]; it moves the opposite way. */
 private fun swipeFor(direction: String, area: Rect): Pair<Pair<Float, Float>, Pair<Float, Float>> {
     fun at(fx: Float, fy: Float) = area.left + area.width() * fx to area.top + area.height() * fy
@@ -209,6 +213,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         val (w, h) = screenSize()
         val area = a.int("element")?.let { element(it).bounds } ?: Rect(0, 0, w, h)
         val (from, to) = swipeFor(a.string("direction"), area)
+        guardSideways(s, from, to)
         s.gesture(path(listOf(from, to)), 350)
         done(s, "Scrolled ${a.string("direction")}.")
     },
@@ -245,6 +250,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
                 "\"$wanted\" was not found after $turns scroll(s)" + (if (still >= 2) "; the screen stopped moving." else ".") +
                     " Try the other direction or call get_screen.")
             val (from, to) = swipeFor(direction, area)
+            guardSideways(s, from, to)
             s.gesture(path(listOf(from, to)), 350)
             turns++
             settle()
@@ -319,7 +325,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         Output(listOf(
             "label: ${e.label}", "class: ${n.className}", "id: ${n.viewIdResourceName}", "package: ${n.packageName}",
             "bounds: ${r.left},${r.top} to ${r.right},${r.bottom} pixels",
-            "text: ${if (n.isPassword) "(password)" else n.text ?: ""}", "description: ${n.contentDescription ?: ""}", "hint: ${n.hintText ?: ""}",
+            "text: ${if (n.isPassword) "(password)" else shown(n, n.text)}", "description: ${shown(n, n.contentDescription)}", "hint: ${n.hintText ?: ""}",
             "clickable: ${n.isClickable}", "long clickable: ${n.isLongClickable}", "editable: ${n.isEditable}", "scrollable: ${n.isScrollable}",
             "checkable: ${n.isCheckable}", "checked: ${n.isChecked}", "enabled: ${n.isEnabled}", "focused: ${n.isFocused}", "selected: ${n.isSelected}"
         ).joinToString("\n"))

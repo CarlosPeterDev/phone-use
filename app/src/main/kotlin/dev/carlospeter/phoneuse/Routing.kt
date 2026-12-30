@@ -140,6 +140,10 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                 "blind:$pkg", "unread touches in ${appName(pkg)} on the virtual display")
         }
     }
+    /** A sideways stroke that starts on a risky control may be a slider, as on the phone. */
+    fun slider(from: Pair<Float, Float>, to: Pair<Float, Float>) =
+        kotlin.math.abs(to.first - from.first) > kotlin.math.abs(to.second - from.second) && screen.read().orEmpty()
+            .any { it.bounds.contains(from.first.toInt(), from.second.toInt()) && Sensitive.needsConfirmation(it.label) }
     fun done(text: String): Output {
         Thread.sleep(600)
         return Output("$text Virtual display, front app: ${appName(screen.front())}.")
@@ -195,20 +199,18 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
             val dy = to.second - from.second
             // As on the phone: a swipe that barely moves is a press, and a sideways one may be a slider.
             val press = ScreenText.isPress(dx, dy, 24 * screen.dpi / 160f)
-            val slider = !press && kotlin.math.abs(dx) > kotlin.math.abs(dy) && screen.read().orEmpty()
-                .any { it.bounds.contains(from.first.toInt(), from.second.toInt()) && Sensitive.needsConfirmation(it.label) }
-            guardVirtual(if (press || slider) from else null)
+            guardVirtual(if (press || slider(from, to)) from else null)
             screen.touch(from.first, from.second, to.first, to.second)
             done("Swiped.")
         }
         "scroll" -> {
-            guardVirtual(null)
             val (from, to) = when (a.string("direction")) {
                 "down" -> pixels(500, 750) to pixels(500, 300)
                 "up" -> pixels(500, 300) to pixels(500, 750)
                 "right" -> pixels(800, 500) to pixels(200, 500)
                 else -> pixels(200, 500) to pixels(800, 500)
             }
+            guardVirtual(if (slider(from, to)) from else null)
             screen.touch(from.first, from.second, to.first, to.second)
             done("Scrolled ${a.string("direction")}.")
         }

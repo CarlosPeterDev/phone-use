@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import dev.carlospeter.phoneuse.core.ScreenText
 import dev.carlospeter.phoneuse.core.ToolException
 
 /** Reads notifications, only once the owner grants Android's "Notification access". Nothing is stored or logged. */
@@ -29,11 +30,6 @@ class PhoneNotifications : NotificationListenerService() {
             return running ?: throw ToolException("no_notification_access", "Android has not connected notification access yet. Ask the owner to switch it off and on.")
         }
 
-        private val code = Regex("(?i)\\b(otp|code|passcode|pin|verification)\\b|رمز|كود")
-
-        /** One-time codes are not handed to a cloud AI. */
-        private fun hide(text: String) = if (code.containsMatchIn(text)) text.replace(Regex("\\d[\\d -]{2,9}\\d"), "[code hidden]") else text
-
         private fun current(context: Context): List<StatusBarNotification> =
             service(context).activeNotifications.orEmpty()
                 .filter { it.packageName != context.packageName }
@@ -50,7 +46,7 @@ class PhoneNotifications : NotificationListenerService() {
                 val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
                 val buttons = n.notification.actions.orEmpty()
                     .joinToString(", ") { it.title.toString() + if (it.remoteInputs.isNullOrEmpty()) "" else " (reply)" }
-                "${i + 1}. ${appName(n.packageName)}: ${hide("$title — $text").replace('\n', ' ').take(300)}" +
+                "${i + 1}. ${appName(n.packageName)}: ${ScreenText.hideCodes("$title — $text").replace('\n', ' ').take(300)}" +
                     if (buttons.isEmpty()) "" else " [buttons: $buttons]"
             }.joinToString("\n")
         }
@@ -69,7 +65,7 @@ class PhoneNotifications : NotificationListenerService() {
                     if (op == "reply") {
                         val input = action.remoteInputs?.firstOrNull() ?: throw ToolException("unsupported", "That button takes no reply")
                         if (reply.isBlank()) throw ToolException("bad_arguments", "Give text to reply with")
-                        ask("Send this reply from a notification:\n${reply.take(200)}", "reply", "replying from notifications")
+                        ask("Send this reply from a notification:\n${ScreenText.preview(reply, 200)}", "reply", "replying from notifications")
                         val fill = Intent()
                         RemoteInput.addResultsToIntent(action.remoteInputs, fill, Bundle().apply { putCharSequence(input.resultKey, reply) })
                         send(context, action.actionIntent, fill)

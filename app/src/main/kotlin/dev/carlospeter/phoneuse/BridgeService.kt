@@ -124,14 +124,26 @@ class BridgeService : Service() {
         checker = thread(isDaemon = true, name = "phoneuse-health") {
             val self = Thread.currentThread()
             var wait = 3_000L
+            var missed = 0
             while (checker === self) {
                 // An interrupt means the address changed: check again from the short wait.
                 try { Thread.sleep(wait) } catch (e: InterruptedException) { wait = 3_000L; continue }
                 val url = state.value.url
                 wait = 3_000L
-                if (url != null && Tunnel.reachable(url)) {
+                if (url == null) {
+                    missed = 0
+                } else if (Tunnel.reachable(url)) {
+                    missed = 0
                     state.update { if (it.url == url) it.copy(reachableAt = System.currentTimeMillis(), problem = null) else it }
                     wait = 60_000L
+                } else if (state.value.reachableAt > 0 && state.value.online) {
+                    // It used to answer. Say so after several misses, rather than showing it as connected for ever.
+                    // The tunnel is left running: restarting it would give a new address and break the connector.
+                    if (++missed >= 3) {
+                        app.config.log("The public address stopped answering")
+                        state.update { if (it.url == url) it.copy(reachableAt = 0, problem = UNREACHABLE) else it }
+                        missed = 0
+                    } else wait = 10_000L
                 }
             }
         }
@@ -224,6 +236,7 @@ class BridgeService : Service() {
     companion object {
         private const val STOP = "stop"
         private const val SHOW_SCREEN = "show_screen"
+        private const val UNREACHABLE = "The public address stopped answering. Check the internet; if it stays, stop and start the session for a new address."
         val state = MutableStateFlow(Session())
 
         fun start(context: Context, tunnel: Boolean = true) {

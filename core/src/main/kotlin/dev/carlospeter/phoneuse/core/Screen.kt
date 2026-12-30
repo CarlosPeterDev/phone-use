@@ -1,0 +1,43 @@
+package dev.carlospeter.phoneuse.core
+
+/** Judgements about what is on screen that need no Android types, so they are tested on a computer. */
+object ScreenText {
+    /** A view id such as `com.app:id/sendButton_2` as words: "send Button 2". */
+    fun idWords(id: String?): String = id.orEmpty().substringAfterLast('/')
+        .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ').trim()
+
+    /**
+     * Whether a control still says what it said when the client saw it. Digits are ignored, so counters and
+     * clocks do not count as a change; a recycled list row that now shows something else does.
+     */
+    fun sameControl(seen: String, now: String): Boolean {
+        fun core(s: String) = s.replace(Regex("[\\p{Nd}:.,%]+"), "").replace(Regex("\\s+"), " ").trim()
+        return core(seen) == core(now)
+    }
+
+    /**
+     * Search boxes and address bars may be submitted without asking. "Address" alone is not enough, because
+     * submitting an e-mail or delivery address sends something.
+     */
+    fun isSearchBox(hint: String?, id: String?, description: String?): Boolean {
+        val text = listOf(hint.orEmpty(), idWords(id), description.orEmpty()).joinToString(" ").lowercase()
+        return "search" in text || "بحث" in text || Regex("\\b(url|address bar)\\b").containsMatchIn(text)
+    }
+
+    /** A touch that moves less than [slop] pixels is a press to Android, whatever it was called. */
+    fun isPress(dx: Float, dy: Float, slop: Float): Boolean = dx * dx + dy * dy <= slop * slop
+
+    /** Text for an approval card. A long one shows its start and its end, and says how much is left out. */
+    fun preview(text: String, max: Int = 300): String {
+        if (text.length <= max) return text
+        val head = max * 2 / 3
+        val tail = max - head
+        return "${text.take(head)}\n… ${text.length - max} characters not shown …\n${text.takeLast(tail)}"
+    }
+
+    private val codeWords = Regex("(?i)\\b(otp|code|passcode|pin|verification)\\b|رمز|كود")
+    private val digits = Regex("\\d[\\d -]{2,9}\\d")
+
+    /** One-time codes are not handed to a cloud AI. */
+    fun hideCodes(text: String): String = if (codeWords.containsMatchIn(text)) text.replace(digits, "[code hidden]") else text
+}

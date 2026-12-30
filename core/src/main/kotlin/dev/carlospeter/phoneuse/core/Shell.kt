@@ -48,8 +48,23 @@ object ShellPolicy {
         "$START(?:rm|rmdir|unlink|mkdir|touch|cp|ln|chmod|chown|chgrp|tee|install|dd|truncate|shred|mkfs\\S*|wipe|format|reboot|mv|setprop|svc|kill|killall|pkill)(?=\\s|$)" +
             "|\\bsed\\s+(?:\\S+\\s+)*-i|\\bam\\s+(?:force-stop|kill|kill-all)\\b|\\bpm\\s+(?:install|grant|enable|uninstall|clear|disable|disable-user|hide|suspend|revoke|reset-permissions)\\b" +
             "|\\b(?:cmd\\s+package)\\s+(?:uninstall|clear|disable)\\b|\\bsettings\\s+(?:put|delete|reset)\\b" +
-            "|\\bfind\\b.*\\s-(?:delete|exec)\\b|(?<!>)>>?(?![>&]|\\s*/dev/null)"
+            "|\\bfind\\b.*\\s-(?:delete|exec)\\b|(?<!>)>>?(?![>&]|\\s*/dev/null)" +
+            // Ways to change the phone through a service, and scripts whose content cannot be read here.
+            "|\\bcontent\\s+(?:insert|update|delete)\\b|\\b(?:cmd\\s+)?appops\\s+(?:set|reset)\\b|\\bdevice_config\\s+(?:put|delete|reset)\\b" +
+            "|\\bservice\\s+call\\b|\\bwm\\s+(?:size|density)\\s+(?:\\d|reset)|\\bime\\s+(?:enable|disable|set|reset)\\b" +
+            "|$START(?:sh|bash|source|\\.)\\s+(?!-c\\b)[^-\\s]|\\|\\s*(?:sh|bash)\\b"
     )
+
+    private val removes = Regex("$START(?:rm|rmdir|unlink|shred|truncate|mv|dd)(?=\\s|$)|\\bfind\\b.*\\s-(?:delete|exec)\\b")
+
+    /**
+     * Whether a command in the phone's Linux looks as if it removes or overwrites things in the phone's own
+     * storage, so the owner's rule for deleting applies to it too.
+     */
+    fun deletesShared(command: String): Boolean {
+        val text = command.replace("\\\n", "").replace("\\", "")
+        return ("/sdcard" in text || "/storage" in text) && removes.containsMatchIn(text)
+    }
 
     /** Null when [command] may be offered to the owner, else why not. */
     fun refusal(command: String): String? {
@@ -58,7 +73,7 @@ object ShellPolicy {
             command.isBlank() -> "The command is empty."
             command.length > MAX_LENGTH -> "Commands are limited to $MAX_LENGTH characters."
             command.any { it == '\u0000' } -> "The command has characters that are not allowed."
-            "locksettings" in text || "lock_settings" in text -> "Phone Use never touches the screen lock."
+            "locksettings" in text || "lock_settings" in text || "dismiss-keyguard" in text -> "Phone Use never touches the screen lock."
             "phoneuse" in text.lowercase() -> "Commands may not touch Phone Use itself or its permissions."
             "accessibility_enabled" in text || "enabled_accessibility_services" in text -> "Only the owner switches accessibility services."
             input.containsMatchIn(text) -> "Injecting touches or keys through the shell is not allowed. Use tap, swipe, type and press_key, which respect the lock and the owner's approvals."

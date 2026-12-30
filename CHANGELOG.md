@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.7.0
+
+What's new:
+- The AI can press a control by the words on it, and scroll until it finds one, with fewer screen readings.
+- Icon buttons without a label now show their name to the AI, and more screen states (disabled, selected, focused).
+- The capability report says whether Android may stop Phone Use to save battery.
+
+Fixed:
+- A swipe too small to be a swipe now asks like a press, and so do sideways swipes that start on a risky control.
+- Linux commands that delete in phone storage follow your rule for deleting.
+- On the virtual display, the AI can no longer type into a focused password field.
+- Submitting an e-mail or delivery address is asked about; approval cards show the end of long commands and messages.
+- A control that changed since the AI saw it is no longer pressed by its old number.
+- Taps and waits no longer renumber the screen elements behind the AI's back.
+- Opening an app no longer guesses between similar names, and says so when the app did not come to the front.
+- The Home screen stops showing a public address as reachable after it stops answering.
+- One-time codes are also hidden when the notification shade is read.
+
 ## 2.6.0
 
 What's new:

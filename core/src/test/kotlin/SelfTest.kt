@@ -32,6 +32,7 @@ fun main() {
     features(::check)
     links(::check)
     engine(::check)
+    safety(::check)
     var saved: String? = null
     val store = object : Store {
         override fun load() = saved

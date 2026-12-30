@@ -244,6 +244,10 @@ def full_control(mcp, apk):
     check(not err and "Started job" in text, "background job", text[:60])
     text = mcp.call("job", job=1, stop=True)[1]
     check("ended" in text, "stop the job", text[:80].replace("\n", " "))
+    # Linux runs without asking, but not when it would delete in the phone's storage. Unanswered means no.
+    err, text, _ = mcp.call("linux", command="rm -rf /sdcard/Download/pu/sorted")
+    check(err and "denied" in text, "a Linux delete in storage asks first", text[:80].replace("\n", " "))
+    check(mcp.call("read_file", path="Download/pu/sorted/b.txt")[1] == "hello", "and nothing was deleted")
     adb("push", "dist/" + apk, "/sdcard/Download/pu/app.apk")
     out = []
     t = threading.Thread(target=lambda: out.append(mcp.call("install_app", path="Download/pu/app.apk")))
@@ -843,6 +847,23 @@ def picked_folder():
     send("--es session stop")
 
 
+def finding(mcp):
+    """Finding controls by their words, and the presses that must still be asked about."""
+    send("--es rule press:com.android.settings:none")
+    mcp.call("press_key", key="home")
+    for package in ("com.android.settings", "com.google.android.settings.intelligence"):
+        adb("shell", "am", "force-stop", package)
+    mcp.call("open_app", app="Settings")
+    time.sleep(3)
+    has(mcp, "scroll_to finds a row further down", "scroll_to", "Found [", label="About")
+    has(mcp, "a tap by label is asked about in Settings", "tap", "denied", error=True, label="About")
+    mcp.call("get_screen")
+    has(mcp, "a swipe too small to be one is asked about like a tap", "swipe", "denied", error=True, x1=500, y1=500, x2=502, y2=500)
+    has(mcp, "a label that is not there is not guessed", "tap", "not_found", error=True, label="Zyzzyva nothing")
+    has(mcp, "scroll_to says when there is no such row", "scroll_to", "was not found", error=True, label="Zyzzyva nothing")
+    mcp.call("press_key", key="home")
+
+
 def check_step(ok, name):
     check(ok, name)
     return ok
@@ -943,6 +964,7 @@ def main():
     full_control(mcp, apk)
     more_actions(mcp)
     new_features(mcp)
+    finding(mcp)
     locking(mcp)
     mcp.call("device_info")
     time.sleep(66)  # The idle fallback waits 60 seconds by default.

@@ -343,8 +343,10 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         }
     },
     Tool("wait_for_screen_change", "Wait until what is on screen changes.", listOf(timeout), timeoutSeconds = 70, exclusive = false) { a ->
-        val before = snapshot()
-        waitFor(a.int("timeout"), "a change") { if (snapshot() != before) "The screen changed." else null }
+        // The app is part of it: two apps that show nothing readable would otherwise look the same.
+        fun now() = service().root()?.packageName?.toString().orEmpty() + "\n" + snapshot()
+        val before = now()
+        waitFor(a.int("timeout"), "a change") { if (now() != before) "The screen changed." else null }
     },
     Tool("wait_for_app", "Wait until an app is in front.", listOf(appParam, timeout), timeoutSeconds = 70, exclusive = false) { a ->
         val wanted = find(a.string("app"))

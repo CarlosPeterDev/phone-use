@@ -61,7 +61,7 @@ class Tool(
 /** Labels that mean an action sends, spends, deletes or publishes, so the owner is asked on the phone first. */
 object Sensitive {
     private val english = Regex(
-        "\\b(send|sends|pay|payment|buy|purchase|order|checkout|delete|remove|erase|uninstall|install|post|publish|share|transfer|donate|subscribe|confirm|reset|format|block|call|submit|withdraw|sell|wipe|deactivate|unsubscribe|log ?out|sign ?out|clear data|clear all data)\\b",
+        "\\b(send|sends|pay|payment|buy|purchase|order|checkout|delete|remove|erase|uninstall|install|post|publish|share|transfer|donate|subscribe|confirm|reset|format|block|call|submit|withdraw|sell|wipe|deactivate|unsubscribe|log ?out|sign ?out|clear (all )?(app )?(data|storage))\\b",
         RegexOption.IGNORE_CASE
     )
     private val arabic = listOf("إرسال", "ارسال", "أرسل", "ارسل", "دفع", "ادفع", "شراء", "اشتر", "حذف", "احذف", "مسح", "نشر", "انشر", "مشاركة", "تحويل", "تثبيت", "إلغاء التثبيت", "تأكيد", "اتصال", "طلب", "تسجيل الخروج", "إلغاء الاشتراك")

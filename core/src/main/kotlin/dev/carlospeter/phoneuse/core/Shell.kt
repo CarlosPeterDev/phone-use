@@ -55,7 +55,9 @@ object ShellPolicy {
             "|$START(?:sh|bash|source|\\.)\\s+(?!-c\\b)[^-\\s]|\\|\\s*(?:sh|bash)\\b"
     )
 
-    private val removes = Regex("$START(?:rm|rmdir|unlink|shred|truncate|mv|dd)(?=\\s|$)|\\bfind\\b.*\\s-(?:delete|exec)\\b")
+    private val removes = Regex("$START(?:rm|rmdir|unlink|shred|truncate|mv|dd)(?=\\s|$)|\\bfind\\b.*\\s-(?:delete|exec)\\b" +
+        // Editing a file in place rewrites it.
+        "|$START(?:sed|perl)\\s+(?:[^;&|\\n]*\\s)?(?:-[a-zA-Z]*i|--in-place)")
 
     private const val SHARED = "[\"']?/(?:sdcard|storage)"
 

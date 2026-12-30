@@ -20,7 +20,7 @@ fun safety(check: (Boolean, String) -> Unit) {
 
     check(ScreenText.idWords("com.app:id/sendButton_2") == "send Button 2", "id as words")
     check(Sensitive.needsConfirmation(ScreenText.idWords("com.app:id/btnDelete")), "an unlabelled delete button is noticed")
-    for (label in listOf("Withdraw", "Log out", "Sign out", "Submit", "Wipe data", "تسجيل الخروج")) {
+    for (label in listOf("Withdraw", "Log out", "Sign out", "Submit", "Wipe data", "Clear app data", "Clear storage", "تسجيل الخروج")) {
         check(Sensitive.needsConfirmation(label), "asks before $label")
     }
     for (label in listOf("Network", "Display", "Signal", "About phone", "Resend code later")) {
@@ -40,10 +40,10 @@ fun safety(check: (Boolean, String) -> Unit) {
     check(ScreenText.preview(long).let { "rm -rf /sdcard/x" in it && "characters not shown" in it && it.length < 360 }, "the end of a long command is shown")
     check("482913" !in ScreenText.hideCodes("Your code is 482913") && ScreenText.hideCodes("Meet at 1800") == "Meet at 1800", "codes hidden")
 
-    for (command in listOf(": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
+    for (command in listOf("sed -i 's/a/b/' /sdcard/notes.txt", "perl -pi -e 1 /sdcard/a", ": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
         check(ShellPolicy.deletesShared(command), "deletes in storage: $command")
     }
-    for (command in listOf("cp /sdcard/a.txt /tmp/a", "echo x >> /sdcard/log", "cat /sdcard/a > /tmp/b", "rm -rf /tmp/build", "cat /sdcard/Download/a.txt", "apk add python3")) {
+    for (command in listOf("sed -n 1p /sdcard/a-list.txt", "cp /sdcard/a.txt /tmp/a", "echo x >> /sdcard/log", "cat /sdcard/a > /tmp/b", "rm -rf /tmp/build", "cat /sdcard/Download/a.txt", "apk add python3")) {
         check(!ShellPolicy.deletesShared(command), "no storage delete: $command")
     }
     for (command in listOf("wm dismiss-keyguard", "locksettings clear", "input tap 1 1")) {

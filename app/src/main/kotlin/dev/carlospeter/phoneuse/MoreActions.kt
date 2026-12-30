@@ -249,6 +249,8 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             turns++
             settle()
         }
+        // The loop only leaves by returning or throwing; this gives the block its type.
+        error("unreachable")
     },
     Tool("press_key", "Press a key or system button.",
         listOf(Param("key", Type.STRING, "Which key", required = true, choices = listOf(

@@ -1,10 +1,11 @@
 # Engineering handoff (2026-12-30)
 
-**Open after PR #5 review (2026-12-31):** one Codex finding is not fixed. In the notification shade, a one-time
-code in its own node (the word "code" in one node, the digits in a sibling) is not masked by `get_screen` or
-`scroll_to`; masking works when both are in one text. A fix needs the whole notification's context in `labelOf`
-and `element()`, plus an emulator check. The shared-storage delete check is a text heuristic and will not catch
-every way of writing a command.
+The shared-storage delete check is a text heuristic and will not catch every way of writing a command.
+
+## 2.7.1 (PR #6, merged; released 2026-12-31)
+
+Latest. Fixes the split one-time code left open after PR #5 (release run 52917836593). After each release, keep the
+default version in `app/build.gradle.kts` at that release or above. Waiting on the owner's physical-device test.
 
 ## 2.7.0 (PR #5, merged; released 2026-12-31)
 

@@ -6,7 +6,10 @@ code in its own node (the word "code" in one node, the digits in a sibling) is n
 and `element()`, plus an emulator check. The shared-storage delete check is a text heuristic and will not catch
 every way of writing a command.
 
-## 2.7.0 work (branch `feature/reliability-safety`, not merged, not released)
+## 2.7.0 (PR #5, merged; released 2026-12-31)
+
+v2.7.0 is Latest, from main 0d0b24f (release run 52905096387). One emulator check on Android 15 ("the pairing code
+dialog opens") failed once and passed on re-run. The push run after the merge failed on a dependency download.
 Added: `tap` with `label`, `scroll_to`, `core/Matching.kt` (apps and controls by name), `core/Screen.kt` (`ScreenText`),
 id hints for unlabelled controls, `ci/check-alignment.py` (16 KB report in the build log, warns only).
 Fixed: tiny swipes bypassed approval; typing into a focused password field on the virtual display; "address" treated

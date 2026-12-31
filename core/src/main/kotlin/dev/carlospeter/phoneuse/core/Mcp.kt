@@ -400,7 +400,7 @@ class Mcp(
         private const val SEQUENCE_MS = 75_000L
         private const val MAX_DELAY_MS = 10_000L
         private const val DEFAULT_DELAY_MS = 300L
-        private val POSITIONAL = setOf("tap", "swipe", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll")
+        private val POSITIONAL = setOf("tap", "swipe", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll", "scroll_to")
         private val OPENS = setOf("open_app", "open_link", "open_url", "open_settings", "press_key", "key", "switch_app")
         private val NOT_IN_SEQUENCE = setOf("run_sequence", "wait_for_unlock", "report")
         const val LOCKED = "Only the owner can unlock the phone, on Android's own lock screen; never try to enter a PIN, pattern or password. " +
@@ -408,7 +408,8 @@ class Mcp(
         private const val HOW_TO = "Phone Use controls the owner's Android phone. Send {\"action\": \"<name>\", ...arguments}.\n" +
             "How to work:\n" +
             "1. device_info shows what is switched on.\n" +
-            "2. open_app, then get_screen; tap or type using the positions it gives (0-1000); get_screen again to check.\n" +
+            "2. open_app, then get_screen; tap (by element number, label, or position 0-1000) or type; get_screen again to check.\n" +
+            "   scroll_to finds something further down a list without reading the screen after every scroll.\n" +
             "3. One action at a time, or run_sequence for short known steps.\n" +
             "4. No controls listed (games and lesson apps often draw everything themselves): use screenshot and tap by x,y.\n" +
             "5. Another app came back to the front, often the chat app itself: use display=virtual if it is offered.\n" +

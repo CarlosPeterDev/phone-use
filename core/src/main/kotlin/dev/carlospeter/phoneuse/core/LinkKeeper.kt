@@ -171,7 +171,13 @@ class LinkKeeper(private val host: Host) {
         if (!rejected) set(LinkState.CONNECTING, "Connecting.")
         val search = !searched && failures >= SEARCH_AFTER && host.wireless() == true
         if (search) searched = true
-        when (val result = host.connect(announced, search)) {
+        // An attempt that throws must still lead to the next one, or the connection would never be tried again.
+        val result = try {
+            host.connect(announced, search)
+        } catch (e: Exception) {
+            Attempt.Failed("Could not connect (${e.javaClass.simpleName}).")
+        }
+        when (result) {
             // A connection that closed at once is a failure, or this would go round without waiting.
             Attempt.Connected -> if (host.healthy()) evaluate() else failed("The connection closed at once.")
             is Attempt.Rejected -> refused(result.why)

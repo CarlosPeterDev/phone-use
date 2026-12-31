@@ -21,6 +21,10 @@ import java.io.File
 import java.io.IOException
 import dev.carlospeter.phoneuse.core.AdbCommands
 import dev.carlospeter.phoneuse.core.Decision
+import dev.carlospeter.phoneuse.core.Match
+import dev.carlospeter.phoneuse.core.Matching
+import dev.carlospeter.phoneuse.core.ScreenText
+import dev.carlospeter.phoneuse.core.ShellPolicy
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
 import dev.carlospeter.phoneuse.core.Rules
@@ -36,15 +40,20 @@ private val NEEDS_UNLOCK = setOf(
     "uninstall_app", "request_access", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll", "press_key",
     "clear_text", "append_text", "select_text", "get_element_details", "wait_for_element", "wait_for_text", "wait_for_screen_change",
     "wait_for_app", "open_app_settings", "open_notification_shade", "open_quick_settings", "get_notifications",
-    "notification_action", "get_clipboard", "share_content"
+    "notification_action", "get_clipboard", "share_content", "scroll_to"
 )
 
 private val ASSISTANTS = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
     "com.openai.chatgpt", "com.anthropic.claude")
 
+private const val MAX_ELEMENTS = 150
+
 /** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
 class DeviceTools(internal val context: Context, private val linux: Linux) {
-    internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
+    internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect, val id: String) {
+        /** What the control is called, for the owner and for deciding whether to ask; an icon may only have an id. */
+        val name get() = label.ifBlank { id }
+    }
 
     @Volatile internal var elements = emptyList<Element>()
     @Volatile internal var virtualNodes = emptyList<VirtualScreen.Node>()
@@ -141,52 +150,120 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         }
     }.trim()
 
-    internal fun readScreen(s: ScreenService): String {
-        val root = s.root() ?: throw ToolException("no_window", "Android reports no readable window right now")
-        val (w, h) = screenSize()
+    private fun labelOf(n: AccessibilityNodeInfo): String {
+        var label = own(n)
+        if (label.isBlank() && (n.isClickable || n.isCheckable)) label = inner(n, 0)
+        label = label.replace('\n', ' ').take(120)
+        // Hidden where it is read, so no action can hand a code from the notification shade to the AI.
+        return if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(label) else label
+    }
+
+    /** The visible controls and texts, and whether there were more than fit. It changes nothing the client relies on. */
+    internal fun collect(root: AccessibilityNodeInfo): Pair<List<Element>, Boolean> {
         val found = mutableListOf<Element>()
-        val lines = StringBuilder()
+        var more = false
         fun walk(n: AccessibilityNodeInfo, depth: Int) {
-            if (depth > 40 || found.size >= 150 || !n.isVisibleToUser) return
+            if (depth > 40 || more || !n.isVisibleToUser) return
             val actionable = n.isClickable || n.isEditable || n.isScrollable || n.isCheckable
-            var label = own(n)
-            if (label.isBlank() && (n.isClickable || n.isCheckable)) label = inner(n, 0)
+            val label = labelOf(n)
             if (actionable || label.isNotBlank()) {
                 val r = Rect().also(n::getBoundsInScreen)
                 if (r.width() > 0 && r.height() > 0) {
-                    label = label.replace('\n', ' ').take(120)
-                    found += Element(n, label, r)
-                    val traits = listOfNotNull(
-                        if (n.isClickable) "clickable" else null, if (n.isEditable) "editable" else null,
-                        if (n.isScrollable) "scrollable" else null, if (n.isPassword) "password" else null,
-                        if (n.isCheckable) (if (n.isChecked) "on" else "off") else null
-                    )
-                    lines.append('[').append(found.size).append("] ").append(n.className?.toString()?.substringAfterLast('.') ?: "View")
-                        .append(" \"").append(label).append("\" at ").append(r.centerX() * 1000 / w).append(',').append(r.centerY() * 1000 / h)
-                    if (traits.isNotEmpty()) lines.append(' ').append(traits.joinToString(" "))
-                    lines.append('\n')
+                    if (found.size >= MAX_ELEMENTS) { more = true; return }
+                    val id = if (label.isBlank() && actionable) ScreenText.idWords(n.viewIdResourceName).take(60) else ""
+                    found += Element(n, label, r, id)
                 }
             }
             for (i in 0 until n.childCount) walk(n.getChild(i) ?: continue, depth + 1)
         }
         walk(root, 0)
+        return found to more
+    }
+
+    private fun window(s: ScreenService) = s.root() ?: throw ToolException("no_window", "Android reports no readable window right now")
+
+    /** One line for each element, as get_screen lists them. */
+    private fun lines(found: List<Element>): String {
+        val (w, h) = screenSize()
+        val text = StringBuilder()
+        found.forEachIndexed { i, e ->
+            val n = e.node
+            val traits = listOfNotNull(
+                if (n.isClickable) "clickable" else null, if (n.isEditable) "editable" else null,
+                if (n.isScrollable) "scrollable" else null, if (n.isPassword) "password" else null,
+                if (n.isCheckable) (if (n.isChecked) "on" else "off") else null,
+                if (n.isSelected) "selected" else null, if (n.isFocused) "focused" else null,
+                if (!n.isEnabled) "disabled" else null
+            )
+            text.append('[').append(i + 1).append("] ").append(n.className?.toString()?.substringAfterLast('.') ?: "View")
+                .append(" \"").append(e.label).append('"')
+            if (e.id.isNotEmpty()) text.append(" id=\"").append(e.id).append('"')
+            text.append(" at ").append(e.bounds.centerX() * 1000 / w).append(',').append(e.bounds.centerY() * 1000 / h)
+            if (traits.isNotEmpty()) text.append(' ').append(traits.joinToString(" "))
+            text.append('\n')
+        }
+        return text.toString()
+    }
+
+    /** What is on screen as text, without renumbering the elements the client holds. */
+    internal fun describeScreen(s: ScreenService): String {
+        return lines(collect(window(s)).first)
+    }
+
+    /** What a press on this spot is asked about: what is there and the control that would take the press. */
+    internal fun pressName(s: ScreenService, x: Float, y: Float): String = ScreenText.pressedName(
+        // With no window to read there is no telling what is there, so this fails instead of answering "nothing".
+        collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
+            .sortedBy { it.bounds.width().toLong() * it.bounds.height() }
+            .map { it.name to (it.node.isClickable || it.node.isCheckable) },
+        Sensitive::needsConfirmation)
+
+    /** A sideways stroke that starts on a risky control may be a slider such as "slide to pay". */
+    internal fun guardSideways(s: ScreenService, from: Pair<Float, Float>, to: Pair<Float, Float>) {
+        if (kotlin.math.abs(to.first - from.first) <= kotlin.math.abs(to.second - from.second)) return
+        val label = pressName(s, from.first, from.second)
+        if (Sensitive.needsConfirmation(label)) guard(s, label)
+    }
+
+    internal fun readScreen(s: ScreenService): String {
+        val root = window(s)
+        val (found, more) = collect(root)
         elements = found
         val pkg = root.packageName?.toString() ?: ""
         expectedApp = pkg.ifEmpty { null }
         val little = if (found.count { it.label.isNotBlank() } >= 3) "" else
             "Little can be read here (a game, map, video or custom drawing). Use screenshot if it is allowed.\n"
-        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$little$lines"
+        val cut = if (more) "More is on screen than the $MAX_ELEMENTS listed. Use scroll_to, or wait_for_element with a name.\n" else ""
+        return "App: ${appName(pkg)} ($pkg)\nCoordinates are 0-1000.\n$little$cut${lines(found)}"
     }
 
-    internal fun element(id: Int): Element = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
-        ?: throw ToolException("stale_element", "That element is gone. Call get_screen again.")
+    /** The element the client means, only while it still says what it said when the client saw it. */
+    internal fun element(id: Int): Element {
+        val e = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
+            ?: throw ToolException("stale_element", "That element is gone. Call get_screen again.")
+        // A field's text is what the client changes, so it is not compared.
+        if (!e.node.isEditable && !ScreenText.sameControl(e.label, labelOf(e.node))) throw ToolException("stale_element",
+            "That element now reads \"${labelOf(e.node).take(60)}\", not \"${e.label.take(60)}\". Call get_screen again.")
+        return e
+    }
+
+    /** The number of the control with these words in a fresh reading of the screen. */
+    internal fun byLabel(s: ScreenService, wanted: String): Int {
+        readScreen(s)
+        val found = Matching.control(elements.map { it.name }, elements.map { it.node.isClickable || it.node.isCheckable }, wanted)
+        return when (found) {
+            is Match.One -> found.index + 1
+            is Match.Many -> throw ToolException("ambiguous", "Several controls match \"$wanted\": " +
+                found.indices.take(8).joinToString { "[${it + 1}] \"${elements[it].name.take(40)}\"" } + ". Use element with one of these numbers.")
+            Match.None -> throw ToolException("not_found", "Nothing on screen is called \"$wanted\". Use scroll_to, or get_screen to see what there is.")
+        }
+    }
 
     /** Presses the keyboard's enter key, asking first unless the field is a search or address box. */
     internal fun submit(s: ScreenService, node: AccessibilityNodeInfo, text: String) {
         if (Build.VERSION.SDK_INT < 30) throw ToolException("unsupported", "Pressing enter needs Android 11; tap the button instead.")
-        val search = "${node.hintText} ${node.viewIdResourceName} ${node.contentDescription}".lowercase()
-        if (listOf("search", "url", "address", "بحث").none { it in search }) ask(
-            s, "Submit this text in ${appName(front(s))}:\n${text.take(120)}", "submit:${front(s)}", "submitting text in ${appName(front(s))}"
+        if (!ScreenText.isSearchBox(node.hintText?.toString(), node.viewIdResourceName, node.contentDescription?.toString())) ask(
+            s, "Submit this text in ${appName(front(s))}:\n${ScreenText.preview(text, 200)}", "submit:${front(s)}", "submitting text in ${appName(front(s))}"
         )
         if (!node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
             throw ToolException("failed", "The field did not accept enter")
@@ -215,6 +292,14 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         .map { it.loadLabel(context.packageManager).toString() to it.activityInfo.packageName }
         .filter { it.second != context.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+
+    /** The app with that name or package; asks again instead of guessing between equal matches. */
+    internal fun pick(apps: List<Pair<String, String>>, wanted: String): Pair<String, String> = when (val found = Matching.app(apps, wanted)) {
+        is Match.One -> apps[found.index]
+        is Match.Many -> throw ToolException("ambiguous", "Several apps match $wanted: " +
+            found.indices.take(8).joinToString { "${apps[it].first} (${apps[it].second})" } + ". Give the full name or the package.")
+        Match.None -> throw ToolException("not_found", "No app called $wanted. Use action apps.")
+    }
 
     internal fun full() {
         paused()
@@ -280,9 +365,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val s = ScreenService.running.value ?: throw ToolException("accessibility_off", "Screen control is off")
             val wanted = a.string("app").trim()
             val apps = launchable()
-            val match = apps.firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }
-                ?: apps.firstOrNull { it.first.contains(wanted, true) }
-                ?: throw ToolException("not_found", "No app called $wanted. Use list_apps.")
+            val match = pick(apps, wanted)
             val intent = context.packageManager.getLaunchIntentForPackage(match.second)
                 ?: throw ToolException("not_found", "${match.first} cannot be opened")
             // An enabled accessibility service may start activities from the background.
@@ -299,8 +382,10 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 s.startActivity(intent)
                 Thread.sleep(1500)
             }
-            Output("Opened ${match.first}. " + (if (front(s) == match.second) "It is in front." else
-                "In front now: ${appName(front(s))}. If that is your chat app, use display=virtual.") + " Call get_screen to see it.")
+            if (front(s) == match.second) Output("Opened ${match.first}. It is in front. Call get_screen to see it.")
+            // Saying it opened when something else is showing would send the next actions to the wrong app.
+            else Output("not_in_front: asked Android to open ${match.first}, but ${appName(front(s))} is in front. " +
+                "Call get_screen; it may be a permission or sign-in question. If it is your chat app, use display=virtual.", isError = true)
         },
         Tool("get_screen", "Read the visible screen as numbered elements with labels and positions. Use it before and after acting.") {
             Output(readScreen(service()))
@@ -310,29 +395,30 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             if (!screenshotsAllowed()) throw ToolException("screenshots_not_allowed", "Ask the owner to switch on \"Allow screenshots\" on the Phone Use home screen")
             Output("Screenshot of ${appName(front(s))}.", image = s.capture())
         },
-        Tool("tap", "Press an element from get_screen (element), or a position (x, y).",
-            listOf(Param("element", Type.INTEGER, "Number from get_screen"), x, y, Param("long", Type.BOOLEAN, "Press and hold")),
+        Tool("tap", "Press an element from get_screen (element), the control with certain words (label), or a position (x, y).",
+            listOf(Param("element", Type.INTEGER, "Number from get_screen"), x, y,
+                Param("label", Type.STRING, "The words on the control, instead of element or x and y"), Param("long", Type.BOOLEAN, "Press and hold")),
             timeoutSeconds = 30) { a ->
             val s = service()
             val long = a.flag("long")
-            val id = a.int("element")
+            val id = a.int("element") ?: a.string("label").takeIf { it.isNotBlank() }?.let { byLabel(s, it) }
             if (id != null) {
                 val e = element(id)
-                guard(s, e.label)
+                // A plain text cannot be pressed itself, so the press lands on whatever is around it.
+                val around = if (e.node.isClickable || e.node.isCheckable) "" else
+                    pressName(s, e.bounds.exactCenterX(), e.bounds.exactCenterY())
+                guard(s, if (Sensitive.needsConfirmation(around)) around else e.name)
                 val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
                 if (!e.node.performAction(action)) {
                     val (w, h) = screenSize()
                     tap(e.bounds.centerX() * 1000 / w, e.bounds.centerY() * 1000 / h, long)
                 }
-                done(s, "Pressed \"${e.label}\".")
+                done(s, "Pressed \"${e.name}\".")
             } else {
                 val tx = a.int("x") ?: throw ToolException("bad_arguments", "Give element, or x and y")
                 val ty = a.int("y") ?: throw ToolException("bad_arguments", "Give element, or x and y")
                 val (w, h) = screenSize()
-                readScreen(s)
-                val under = elements.filter { it.bounds.contains(px(tx, w).toInt(), px(ty, h).toInt()) }
-                    .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
-                guard(s, under?.label ?: "")
+                guard(s, pressName(s, px(tx, w), px(ty, h)))
                 tap(tx, ty, long)
                 done(s, "Pressed $tx,$ty.")
             }
@@ -344,6 +430,13 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val from = px(a.int("x1")!!, w) to px(a.int("y1")!!, h)
             val to = px(a.int("x2")!!, w) to px(a.int("y2")!!, h)
             if (s.onOverlay(from.first.toInt(), from.second.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
+            val dx = to.first - from.first
+            val dy = to.second - from.second
+            // A swipe that barely moves is a press, so it is asked about like a tap. A sideways one that starts
+            // on a risky control may be a slider such as "slide to pay".
+            if (ScreenText.isPress(dx, dy, 24 * context.resources.displayMetrics.density)) {
+                guard(s, pressName(s, from.first, from.second))
+            } else guardSideways(s, from, to)
             s.gesture(Path().apply { moveTo(from.first, from.second); lineTo(to.first, to.second) }, 300)
             done(s, "Swiped.")
         },
@@ -511,7 +604,15 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 Param("background", Type.BOOLEAN, "Start and return a job number")),
             timeoutSeconds = 95, exclusive = false) { a ->
             full()
-            ask(ScreenService.running.value, "Run in Linux:\n${a.string("command").take(200)}", "linux", "Linux commands", Decision.ALLOW)
+            val command = a.string("command")
+            val asked = "Run in Linux:\n${ScreenText.preview(command)}"
+            ask(ScreenService.running.value, asked, "linux", "Linux commands", Decision.ALLOW)
+            // Linux may run without asking, but it must not be a way round the rule for deleting.
+            if (ShellPolicy.deletesShared(command)) {
+                if (app.config.rule("delete") == Decision.NEVER) throw ToolException("never_allowed",
+                    "The owner never allows deleting, and this command may delete in phone storage. Tell the user.")
+                ask(ScreenService.running.value, asked, "linux-delete", "Linux commands that delete in phone storage")
+            }
             if (a.flag("background")) Output("Started job ${linux.start(a.string("command"))}. Check it with action job.")
             else {
                 val (code, text) = linux.run(a.string("command"), (a.int("seconds") ?: 60).coerceIn(1, 90))

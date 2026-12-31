@@ -120,6 +120,14 @@ fun links(check: (Boolean, String) -> Unit) {
         k.announced(40001)
         check(k.state == LinkState.RETRY_WAIT && p.ports.size == 1, "no tight loop")
     }
+    // An attempt that throws is a failure like any other, and is tried again.
+    setup { result = { throw IllegalStateException("boom") } }.let { (p, k) ->
+        k.announced(40001)
+        check(k.state == LinkState.RETRY_WAIT, "a thrown attempt is reported")
+        p.result = { Attempt.Connected }
+        p.pass(60_000)
+        check(k.state == LinkState.CONNECTED, "and the next one still happens")
+    }
     // Never paired, stopped.
     setup { key = false }.let { (p, k) -> check(k.state == LinkState.PERMISSION_REQUIRED && p.ports.isEmpty() && p.pending == 0, "never paired") }
     setup().let { (p, k) ->

@@ -31,7 +31,7 @@ class VirtualScreen(private val context: Context) {
 
     val width = 720
     val height = 1560
-    private val dpi = 300
+    val dpi = 300
 
     private val thread by lazy { HandlerThread("phoneuse-frames").apply { start() } }
     private var reader: ImageReader? = null
@@ -141,7 +141,8 @@ class VirtualScreen(private val context: Context) {
                 val r = Rect().also(n::getBoundsInScreen)
                 if (r.width() > 0 && r.height() > 0) found += Node(label, r, listOfNotNull(
                     "clickable".takeIf { n.isClickable }, "editable".takeIf { n.isEditable },
-                    "scrollable".takeIf { n.isScrollable }, "password".takeIf { n.isPassword }
+                    "scrollable".takeIf { n.isScrollable }, "password".takeIf { n.isPassword },
+                    "focused".takeIf { n.isFocused }
                 ).joinToString(" "), n.className?.toString()?.substringAfterLast('.') ?: "View")
             }
             for (i in 0 until n.childCount) walk(n.getChild(i) ?: continue, depth + 1)

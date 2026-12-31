@@ -22,6 +22,7 @@ import android.webkit.MimeTypeMap
 import dev.carlospeter.phoneuse.core.Json
 import dev.carlospeter.phoneuse.core.Output
 import dev.carlospeter.phoneuse.core.Param
+import dev.carlospeter.phoneuse.core.ScreenText
 import dev.carlospeter.phoneuse.core.Sensitive
 import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
@@ -31,6 +32,21 @@ private val element = Param("element", Type.INTEGER, "Number from get_screen")
 private val duration = Param("duration_ms", Type.INTEGER, "How long, in milliseconds")
 private val timeout = Param("timeout", Type.INTEGER, "Seconds to wait, up to 60")
 private val appParam = Param("app", Type.STRING, "Name or package", required = true)
+
+/** A node's words as they may be given to the AI: codes in the notification shade stay hidden. */
+private fun shown(n: AccessibilityNodeInfo, text: CharSequence?): String =
+    text?.toString().orEmpty().let { if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(it) else it }
+
+/** Where a finger goes to look further in [direction]; it moves the opposite way. */
+private fun swipeFor(direction: String, area: Rect): Pair<Pair<Float, Float>, Pair<Float, Float>> {
+    fun at(fx: Float, fy: Float) = area.left + area.width() * fx to area.top + area.height() * fy
+    return when (direction) {
+        "down" -> at(.5f, .75f) to at(.5f, .3f)
+        "up" -> at(.5f, .3f) to at(.5f, .75f)
+        "right" -> at(.8f, .5f) to at(.2f, .5f)
+        else -> at(.2f, .5f) to at(.8f, .5f)
+    }
+}
 
 /** A screen position in pixels for [a]'s element or x and y. */
 private fun DeviceTools.target(a: dev.carlospeter.phoneuse.core.Args): Pair<Float, Float> {
@@ -44,10 +60,9 @@ private fun DeviceTools.target(a: dev.carlospeter.phoneuse.core.Args): Pair<Floa
 
 /** The same approvals as a tap, for every place a gesture touches: system pages ask once, else by label. */
 private fun DeviceTools.approve(s: ScreenService, points: List<Pair<Float, Float>>) {
-    readScreen(s)
     val labels = points.map { (px, py) ->
         if (s.onOverlay(px.toInt(), py.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
-        elements.filter { it.bounds.contains(px.toInt(), py.toInt()) }.minByOrNull { it.bounds.width().toLong() * it.bounds.height() }?.label ?: ""
+        pressName(s, px, py)
     }
     guard(s, labels.firstOrNull { Sensitive.needsConfirmation(it) } ?: labels.first())
 }
@@ -100,8 +115,8 @@ private fun waitFor(seconds: Int?, what: String, probe: () -> String?): Output {
     }
 }
 
-/** What is visible, for noticing change. */
-private fun DeviceTools.snapshot(): String = readScreen(service())
+/** What is visible, for noticing change. It leaves the client's element numbers as they are. */
+private fun DeviceTools.snapshot(): String = describeScreen(service())
 
 private fun DeviceTools.match(query: String): String? {
     readScreen(service())
@@ -122,11 +137,8 @@ private fun DeviceTools.foreground(): String {
 
 /** Any installed app Android lets Phone Use see, by name or package. */
 private fun DeviceTools.find(wanted: String): Pair<String, String> {
-    val apps = launchable()
-    apps.firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }?.let { return it }
-    apps.firstOrNull { it.first.contains(wanted, true) }?.let { return it }
     if (runCatching { context.packageManager.getPackageInfo(wanted, 0) }.isSuccess) return appName(wanted) to wanted
-    throw ToolException("not_found", "No app called $wanted. Use action apps.")
+    return pick(launchable(), wanted)
 }
 
 private val streams = mapOf(
@@ -200,16 +212,51 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         val s = service()
         val (w, h) = screenSize()
         val area = a.int("element")?.let { element(it).bounds } ?: Rect(0, 0, w, h)
-        fun at(fx: Float, fy: Float) = area.left + area.width() * fx to area.top + area.height() * fy
-        // The finger moves against the direction of looking.
-        val (from, to) = when (a.string("direction")) {
-            "down" -> at(.5f, .75f) to at(.5f, .3f)
-            "up" -> at(.5f, .3f) to at(.5f, .75f)
-            "right" -> at(.8f, .5f) to at(.2f, .5f)
-            else -> at(.2f, .5f) to at(.8f, .5f)
-        }
+        val (from, to) = swipeFor(a.string("direction"), area)
+        guardSideways(s, from, to)
         s.gesture(path(listOf(from, to)), 350)
         done(s, "Scrolled ${a.string("direction")}.")
+    },
+    Tool("scroll_to", "Scroll until the control or text in label is on screen, and give its number. Saves reading the screen after every scroll.",
+        listOf(Param("label", Type.STRING, "The words to find", required = true),
+            Param("direction", Type.STRING, "Where to look", choices = listOf("up", "down", "left", "right")), element),
+        timeoutSeconds = 70) { a ->
+        val s = service()
+        val wanted = a.string("label").trim()
+        if (wanted.isEmpty()) throw ToolException("bad_arguments", "Give label")
+        val direction = a.string("direction").ifEmpty { "down" }
+        val (w, h) = screenSize()
+        val area = a.int("element")?.let { element(it).bounds } ?: Rect(0, 0, w, h)
+        val app = front(s)
+        var last = ""
+        var still = 0
+        var turns = 0
+        val end = System.currentTimeMillis() + 55_000
+        while (true) {
+            // Checked each time round: the owner may pause, lock the phone or switch apps while this scrolls.
+            service()
+            if (front(s) != app) throw ToolException("screen_changed", "Another app came to the front while scrolling. Call get_screen.")
+            // Reading renumbers the elements, so the numbers always belong to what is on screen now.
+            val seen = readScreen(s)
+            val i = elements.indexOfFirst { it.name.contains(wanted, true) }
+            if (i >= 0) {
+                val e = elements[i]
+                return@Tool Output("Found [${i + 1}] \"${e.name}\" at ${e.bounds.centerX() * 1000 / w},${e.bounds.centerY() * 1000 / h} " +
+                    "after $turns scroll(s).")
+            }
+            if (seen == last) still++ else still = 0
+            last = seen
+            if (still >= 2 || turns >= 20 || System.currentTimeMillis() > end) throw ToolException("not_found",
+                "\"$wanted\" was not found after $turns scroll(s)" + (if (still >= 2) "; the screen stopped moving." else ".") +
+                    " Try the other direction or call get_screen.")
+            val (from, to) = swipeFor(direction, area)
+            guardSideways(s, from, to)
+            s.gesture(path(listOf(from, to)), 350)
+            turns++
+            settle()
+        }
+        // The loop only leaves by returning or throwing; this gives the block its type.
+        error("unreachable")
     },
     Tool("press_key", "Press a key or system button.",
         listOf(Param("key", Type.STRING, "Which key", required = true, choices = listOf(
@@ -278,7 +325,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         Output(listOf(
             "label: ${e.label}", "class: ${n.className}", "id: ${n.viewIdResourceName}", "package: ${n.packageName}",
             "bounds: ${r.left},${r.top} to ${r.right},${r.bottom} pixels",
-            "text: ${if (n.isPassword) "(password)" else n.text ?: ""}", "description: ${n.contentDescription ?: ""}", "hint: ${n.hintText ?: ""}",
+            "text: ${if (n.isPassword) "(password)" else shown(n, n.text)}", "description: ${shown(n, n.contentDescription)}", "hint: ${n.hintText ?: ""}",
             "clickable: ${n.isClickable}", "long clickable: ${n.isLongClickable}", "editable: ${n.isEditable}", "scrollable: ${n.isScrollable}",
             "checkable: ${n.isCheckable}", "checked: ${n.isChecked}", "enabled: ${n.isEnabled}", "focused: ${n.isFocused}", "selected: ${n.isSelected}"
         ).joinToString("\n"))
@@ -296,8 +343,10 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         }
     },
     Tool("wait_for_screen_change", "Wait until what is on screen changes.", listOf(timeout), timeoutSeconds = 70, exclusive = false) { a ->
-        val before = snapshot()
-        waitFor(a.int("timeout"), "a change") { if (snapshot() != before) "The screen changed." else null }
+        // The app is part of it: two apps that show nothing readable would otherwise look the same.
+        fun now() = service().root()?.packageName?.toString().orEmpty() + "\n" + snapshot()
+        val before = now()
+        waitFor(a.int("timeout"), "a change") { if (now() != before) "The screen changed." else null }
     },
     Tool("wait_for_app", "Wait until an app is in front.", listOf(appParam, timeout), timeoutSeconds = 70, exclusive = false) { a ->
         val wanted = find(a.string("app"))
@@ -429,6 +478,8 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             line(Settings.System.canWrite(context), "brightness_control level", "request_access access=write_settings"),
             line(adbReady(), "adb", "Wireless debugging is ${adbStatus()}"),
             line(app.virtual.unavailableReason() == null, "display=virtual", app.virtual.unavailableReason().orEmpty()),
+            line(context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
+                "unrestricted battery use", "without it Android may stop a long session; request_access access=battery"),
             line(shellStatus() == "paired", "shell (free ADB commands)", shellStatus()),
             "Screen the owner allows: ${screenChoice()}",
             "Never possible: unlocking the phone, reading passwords, other apps' private data without root."

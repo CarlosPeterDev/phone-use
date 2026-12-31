@@ -1,4 +1,23 @@
-# Engineering handoff (2026-12-27)
+# Engineering handoff (2026-12-30)
+
+**Open after PR #5 review (2026-12-31):** one Codex finding is not fixed. In the notification shade, a one-time
+code in its own node (the word "code" in one node, the digits in a sibling) is not masked by `get_screen` or
+`scroll_to`; masking works when both are in one text. A fix needs the whole notification's context in `labelOf`
+and `element()`, plus an emulator check. The shared-storage delete check is a text heuristic and will not catch
+every way of writing a command.
+
+## 2.7.0 work (branch `feature/reliability-safety`, not merged, not released)
+Added: `tap` with `label`, `scroll_to`, `core/Matching.kt` (apps and controls by name), `core/Screen.kt` (`ScreenText`),
+id hints for unlabelled controls, `ci/check-alignment.py` (16 KB report in the build log, warns only).
+Fixed: tiny swipes bypassed approval; typing into a focused password field on the virtual display; "address" treated
+as a search box (submitted without asking); approval cards cut long text; recycled element pressed by an old number;
+reading under a point renumbered elements; `open_app` guessed partial names and reported success when not in front;
+Linux could delete in storage despite the delete rule; public address shown reachable for ever; a throwing link
+attempt stopped reconnection; `wm dismiss-keyguard` allowed in the shell.
+Decisions: `LinkKeeper` backoff left at 15 s on purpose (phones switch Wireless debugging off when nothing connects).
+The Linux delete check needs `/sdcard` or `/storage` in the command text; variables or a script file get round it.
+Local testing: `dl.google.com` and Maven are blocked in the sandbox; core tests run with `kotlin-compiler@2.2.21`
+from npm (`kotlinc core/src/main/kotlin core/src/test/kotlin -include-runtime -d t.jar; java -cp t.jar SelfTestKt`).
 
 ## 2.6.0 (PR #3 and #4, merged)
 Connection kept by `core/LinkKeeper.kt` whenever Wireless debugging is on; see `docs/WIRELESS_ADB.md` for design and the

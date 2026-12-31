@@ -110,6 +110,7 @@ jobs:
             fi
             "$tools/aapt2" dump badging "dist/$name.apk" | grep -E "^package|sdkVersion|native-code"
           fi
+          python3 ci/check-alignment.py "dist/$name-dev.apk"
           (cd dist && sha256sum -- * > SHA256SUMS.txt && ls -l)
           rm -f "$RUNNER_TEMP/release.keystore"
       - uses: actions/upload-artifact@v4

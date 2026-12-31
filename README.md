@@ -176,7 +176,7 @@ Your AI sees one tool named `phone` with an `action` argument.
 | Capability | Available actions |
 |:--|:--|
 | **See** | `get_screen`, `screenshot`, `get_element_details`, `get_foreground_app`, `get_device_state` |
-| **Touch** | `tap`, `double_tap`, `long_press`, `swipe`, `scroll`, `drag_drop`, `draw_path`, `multi_touch`, `press_key` |
+| **Touch** | `tap`, `double_tap`, `long_press`, `swipe`, `scroll`, `scroll_to`, `drag_drop`, `draw_path`, `multi_touch`, `press_key` |
 | **Text** | `type`, `append_text`, `clear_text`, `select_text`, `clipboard`, `get_clipboard` |
 | **Wait** | `wait`, `wait_for_element`, `wait_for_text`, `wait_for_screen_change`, `wait_for_app` |
 | **Apps** | `apps`, `open_app`, `app_info`, `open_app_settings`, `open_url`, `share_content` |
@@ -324,7 +324,7 @@ Text read from the screen is sent to your AI provider. Untrusted on-screen conte
 - **Temporary address:** a free Quick Tunnel gets a new address after it restarts. See [when you need a new connector](#when-you-need-a-new-connector).
 - **No uptime guarantee:** the free Cloudflare tunnel can be slow or unavailable, and some work or public networks block it.
 - **Background operation:** Android Accessibility and an active session are required. Android or a device battery manager may stop the service.
-- **Approval checks:** for screen actions the approval system uses button-label heuristics. It can miss some actions and does not cover commands executed inside Linux. It can also be switched off; shell approvals are not affected by that switch.
+- **Approval checks:** for screen actions the approval system uses button-label heuristics. It can miss some actions and covers commands executed inside Linux only when they look as if they delete in phone storage. It can also be switched off; shell approvals are not affected by that switch.
 - **Wireless debugging:** Android switches it off after a restart or a Wi-Fi change. Switch it on again; pairing is kept.
 - **Long work:** MCP replies are not streamed; the AI reads a job's output by asking again.
 - **Real devices:** releases are tested on emulators. Behaviour on particular phone makers' Android builds may differ.

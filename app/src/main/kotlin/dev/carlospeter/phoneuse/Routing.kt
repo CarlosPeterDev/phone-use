@@ -4,7 +4,10 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.carlospeter.phoneuse.core.Args
 import dev.carlospeter.phoneuse.core.Output
+import dev.carlospeter.phoneuse.core.Match
+import dev.carlospeter.phoneuse.core.Matching
 import dev.carlospeter.phoneuse.core.Param
+import dev.carlospeter.phoneuse.core.ScreenText
 import dev.carlospeter.phoneuse.core.Sensitive
 import dev.carlospeter.phoneuse.core.Tool
 import dev.carlospeter.phoneuse.core.ToolException
@@ -13,15 +16,16 @@ import dev.carlospeter.phoneuse.core.Type
 /** Actions that change something on screen, so their result says whether anything visibly changed. */
 private val ACTS = setOf("tap", "swipe", "type", "key", "press_key", "double_tap", "long_press", "drag_drop", "draw_path",
     "multi_touch", "scroll", "clear_text", "append_text")
+// scroll_to is left out of ACTS: its own answer says what was found, and a change report would only be noise.
 /** Actions aimed at a position, which are only safe while the app the client last saw is still in front. */
-private val BY_POSITION = setOf("tap", "swipe", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll")
+private val BY_POSITION = setOf("tap", "swipe", "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "scroll", "scroll_to")
 private val ON_VIRTUAL = setOf("open_app", "get_screen", "screenshot", "tap", "swipe", "scroll", "type", "press_key")
 
 /** Actions that use the phone's own screen and have no version for the virtual display. */
 private val PHONE_SCREEN_ONLY = setOf("key", "settings", "open_url", "open_file", "install_app", "uninstall_app", "request_access",
     "double_tap", "long_press", "drag_drop", "draw_path", "multi_touch", "clear_text", "append_text", "select_text",
     "get_element_details", "wait_for_element", "wait_for_text", "wait_for_screen_change", "wait_for_app", "open_app_settings",
-    "open_notification_shade", "open_quick_settings", "share_content")
+    "open_notification_shade", "open_quick_settings", "share_content", "scroll_to")
 
 private val display = Param("display", Type.STRING, "phone, or virtual: a second screen the owner is not using. Left out means phone, " +
     "unless the owner chose the virtual screen only",
@@ -106,6 +110,14 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         ?: throw ToolException("stale_element", "Call get_screen with display=virtual again")
     fun at(): Pair<Float, Float> {
         a.int("element")?.let { id -> return node(id).bounds.run { exactCenterX() to exactCenterY() } }
+        a.string("label").takeIf { it.isNotBlank() }?.let { wanted ->
+            val nodes = screen.read().orEmpty()
+            val found = Matching.control(nodes.map { it.label }, nodes.map { "clickable" in it.traits }, wanted)
+            if (found is Match.Many) throw ToolException("ambiguous", "Several controls match \"$wanted\". Call get_screen with display=virtual and use element.")
+            if (found !is Match.One) throw ToolException("not_found", "Nothing on the virtual display is called \"$wanted\"")
+            virtualNodes = nodes
+            return nodes[found.index].bounds.run { exactCenterX() to exactCenterY() }
+        }
         val x = a.int("x") ?: throw ToolException("bad_arguments", "Give element, or x and y")
         val y = a.int("y") ?: throw ToolException("bad_arguments", "Give element, or x and y")
         return pixels(x, y)
@@ -116,8 +128,9 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         if (pkg == context.packageName) throw ToolException("blocked", "Phone Use's own screens cannot be controlled")
         val nodes = screen.read()
         val label = point?.let { (x, y) ->
-            nodes.orEmpty().filter { it.bounds.contains(x.toInt(), y.toInt()) }
-                .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }?.label
+            ScreenText.pressedName(nodes.orEmpty().filter { it.bounds.contains(x.toInt(), y.toInt()) }
+                .sortedBy { it.bounds.width().toLong() * it.bounds.height() }
+                .map { it.label to ("clickable" in it.traits) }, Sensitive::needsConfirmation)
         }.orEmpty()
         val system = listOf("com.android.settings", "com.android.vending").any { it in pkg }
         val title = "risky buttons in ${appName(pkg)}"
@@ -128,6 +141,10 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                 "blind:$pkg", "unread touches in ${appName(pkg)} on the virtual display")
         }
     }
+    /** A sideways stroke that starts on a risky control may be a slider, as on the phone. */
+    fun slider(from: Pair<Float, Float>, to: Pair<Float, Float>) =
+        kotlin.math.abs(to.first - from.first) > kotlin.math.abs(to.second - from.second) && screen.read().orEmpty()
+            .any { it.bounds.contains(from.first.toInt(), from.second.toInt()) && Sensitive.needsConfirmation(it.label) }
     fun done(text: String): Output {
         Thread.sleep(600)
         return Output("$text Virtual display, front app: ${appName(screen.front())}.")
@@ -137,9 +154,7 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         "open_app" -> {
             val wanted = a.string("app").trim()
             val apps = launchable()
-            val match = apps.firstOrNull { it.second.equals(wanted, true) || it.first.equals(wanted, true) }
-                ?: apps.firstOrNull { it.first.contains(wanted, true) }
-                ?: throw ToolException("not_found", "No app called $wanted")
+            val match = pick(apps, wanted)
             screen.launch(match.second)
             val opened = done("Opened ${match.first}. If it was open on the phone, it may have moved.")
             Output(opened.text + openApps())
@@ -181,18 +196,22 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         "swipe" -> {
             val from = pixels(a.int("x1")!!, a.int("y1")!!)
             val to = pixels(a.int("x2")!!, a.int("y2")!!)
-            guardVirtual(null)
+            val dx = to.first - from.first
+            val dy = to.second - from.second
+            // As on the phone: a swipe that barely moves is a press, and a sideways one may be a slider.
+            val press = ScreenText.isPress(dx, dy, 24 * screen.dpi / 160f)
+            guardVirtual(if (press || slider(from, to)) from else null)
             screen.touch(from.first, from.second, to.first, to.second)
             done("Swiped.")
         }
         "scroll" -> {
-            guardVirtual(null)
             val (from, to) = when (a.string("direction")) {
                 "down" -> pixels(500, 750) to pixels(500, 300)
                 "up" -> pixels(500, 300) to pixels(500, 750)
                 "right" -> pixels(800, 500) to pixels(200, 500)
                 else -> pixels(200, 500) to pixels(800, 500)
             }
+            guardVirtual(if (slider(from, to)) from else null)
             screen.touch(from.first, from.second, to.first, to.second)
             done("Scrolled ${a.string("direction")}.")
         }
@@ -203,12 +222,17 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
                 screen.touch(n.bounds.exactCenterX(), n.bounds.exactCenterY(), n.bounds.exactCenterX(), n.bounds.exactCenterY())
                 Thread.sleep(300)
             }
+            val fields = screen.read()
+            // Without an element number the text goes to whatever has the focus, which may be a password field.
+            if (fields.orEmpty().any { "password" in it.traits && "focused" in it.traits }) {
+                throw ToolException("blocked", "Phone Use does not type into password fields")
+            }
             // Without readable controls there is no telling a password field apart, so the owner is asked.
-            if (screen.read() == null) guardVirtual(0f to 0f)
+            if (fields == null) guardVirtual(0f to 0f)
             screen.type(a.string("text"))
             if (a.flag("submit")) {
                 val pkg = screen.front()
-                ask(ScreenService.running.value, "Submit this text in ${appName(pkg)}:\n${a.string("text").take(120)}", "submit:$pkg", "submitting text in ${appName(pkg)}")
+                ask(ScreenService.running.value, "Submit this text in ${appName(pkg)}:\n${ScreenText.preview(a.string("text"), 200)}", "submit:$pkg", "submitting text in ${appName(pkg)}")
                 screen.press(KeyEvent.KEYCODE_ENTER)
             }
             done("Typed. The clipboard was used and cleared.")

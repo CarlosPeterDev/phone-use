@@ -28,8 +28,10 @@ class TestReceiver : BroadcastReceiver() {
         if (intent.hasExtra("shell")) config.adbShell = intent.getStringExtra("shell") == "yes"
         // Stands in for pairing on the emulator: the test runs this command as shell, as the paired connection would.
         if (intent.hasExtra("helper")) Log.i("PhoneUseTest", "helper=${AdbLink.expectHelper(context)}")
-        intent.getStringExtra("rule")?.split(':')?.let { (id, decision) ->
-            config.setRule(id, id, Decision.entries.firstOrNull { it.name == decision })
+        // The id may hold ':' itself, so the decision is what follows the last one.
+        intent.getStringExtra("rule")?.let { rule ->
+            val id = rule.substringBeforeLast(':')
+            config.setRule(id, id, Decision.entries.firstOrNull { it.name == rule.substringAfterLast(':') })
         }
         // The real pairing and connection, against the emulator's own Wireless debugging.
         intent.getStringExtra("pair")?.let { code ->

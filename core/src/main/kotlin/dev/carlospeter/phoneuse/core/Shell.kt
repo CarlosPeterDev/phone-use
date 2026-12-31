@@ -70,6 +70,7 @@ object ShellPolicy {
         "(?<![>&])>\\|?\\s*$SHARED|$START(?:cp|install|ln|rsync)\\s[^;&|\\n]*\\s$SHARED_WORD" +
             // Nothing but the command's own output redirections may follow the target.
             "(?:\\s*\\d*>{1,2}\\s*(?:&\\d|/dev/null))*\\s*(?=$|[;&|\\n)}])" +
+            "|$START(?:cp|install|ln)\\s[^;&|\\n]*(?<=\\s)(?:-[a-zA-Z]*t\\s*|--target-directory(?:=|\\s+))$SHARED_WORD" +
             "|$START(?:tee)\\s+(?!-a\\b)(?:-\\S+\\s+)*$SHARED"
     )
     private val writesAnywhere = Regex("(?<![>&])>(?![>&]|\\s*/dev/null)|$START(?:cp|install|ln|rsync|tee)(?=\\s|$)")

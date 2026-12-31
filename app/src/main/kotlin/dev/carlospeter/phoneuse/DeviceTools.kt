@@ -210,14 +210,9 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         return lines(collect(window(s)).first)
     }
 
-    /** The smallest thing under a pixel, without renumbering the elements the client holds. */
-    internal fun under(s: ScreenService, x: Float, y: Float): Element? =
-        // With no window to read there is no telling what is there, so this fails instead of answering "nothing".
-        collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
-            .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
-
     /** What a press on this spot is asked about: what is there and the control that would take the press. */
     internal fun pressName(s: ScreenService, x: Float, y: Float): String = ScreenText.pressedName(
+        // With no window to read there is no telling what is there, so this fails instead of answering "nothing".
         collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
             .sortedBy { it.bounds.width().toLong() * it.bounds.height() }
             .map { it.name to (it.node.isClickable || it.node.isCheckable) },

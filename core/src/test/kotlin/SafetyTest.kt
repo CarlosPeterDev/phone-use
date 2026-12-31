@@ -43,7 +43,7 @@ fun safety(check: (Boolean, String) -> Unit) {
     for (command in listOf("sed -i 's/a/b/' /sdcard/notes.txt", "perl -pi -e 1 /sdcard/a", ": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
         check(ShellPolicy.deletesShared(command), "deletes in storage: $command")
     }
-    for (command in listOf("cp /tmp/x \"/sdcard/my notes.txt\"", "cp /tmp/x '/sdcard/my notes.txt' 2>/dev/null",
+    for (command in listOf("cp /tmp/x \"/sdcard/my notes.txt\"", "cp -t /sdcard /tmp/x", "cp --target-directory=/sdcard/Download /tmp/x", "cp /tmp/x '/sdcard/my notes.txt' 2>/dev/null",
         "cp /tmp/x /sdcard/my\\ notes.txt", "mv /tmp/x \"/sdcard/a b\"", "cp /tmp/x /sdcard/\"my notes\" 2>&1; true")) {
         check(ShellPolicy.deletesShared(command), "quoted storage target: $command")
     }

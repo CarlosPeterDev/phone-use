@@ -327,7 +327,7 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
             "label: ${e.label}", "class: ${n.className}", "id: ${n.viewIdResourceName}", "package: ${n.packageName}",
             "bounds: ${r.left},${r.top} to ${r.right},${r.bottom} pixels",
             "text: ${if (n.isPassword) "(password)" else shown(n, n.text, e.codeAround)}",
-            "description: ${shown(n, n.contentDescription, e.codeAround)}", "hint: ${n.hintText ?: ""}",
+            "description: ${shown(n, n.contentDescription, e.codeAround)}", "hint: ${shown(n, n.hintText, e.codeAround)}",
             "clickable: ${n.isClickable}", "long clickable: ${n.isLongClickable}", "editable: ${n.isEditable}", "scrollable: ${n.isScrollable}",
             "checkable: ${n.isCheckable}", "checked: ${n.isChecked}", "enabled: ${n.isEnabled}", "focused: ${n.isFocused}", "selected: ${n.isSelected}"
         ).joinToString("\n"))

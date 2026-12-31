@@ -1,5 +1,11 @@
 # Engineering handoff (2026-12-30)
 
+**Open after PR #5 review (2026-12-31):** one Codex finding is not fixed. In the notification shade, a one-time
+code in its own node (the word "code" in one node, the digits in a sibling) is not masked by `get_screen` or
+`scroll_to`; masking works when both are in one text. A fix needs the whole notification's context in `labelOf`
+and `element()`, plus an emulator check. The shared-storage delete check is a text heuristic and will not catch
+every way of writing a command.
+
 ## 2.7.0 work (branch `feature/reliability-safety`, not merged, not released)
 Added: `tap` with `label`, `scroll_to`, `core/Matching.kt` (apps and controls by name), `core/Screen.kt` (`ScreenText`),
 id hints for unlabelled controls, `ci/check-alignment.py` (16 KB report in the build log, warns only).

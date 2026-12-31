@@ -43,6 +43,14 @@ fun safety(check: (Boolean, String) -> Unit) {
     for (command in listOf("sed -i 's/a/b/' /sdcard/notes.txt", "perl -pi -e 1 /sdcard/a", ": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
         check(ShellPolicy.deletesShared(command), "deletes in storage: $command")
     }
+    for (command in listOf("cp /tmp/x \"/sdcard/my notes.txt\"", "cp /tmp/x '/sdcard/my notes.txt' 2>/dev/null",
+        "cp /tmp/x /sdcard/my\\ notes.txt", "mv /tmp/x \"/sdcard/a b\"", "cp /tmp/x /sdcard/\"my notes\" 2>&1; true")) {
+        check(ShellPolicy.deletesShared(command), "quoted storage target: $command")
+    }
+    check(!ShellPolicy.deletesShared("cp \"/sdcard/my notes.txt\" /tmp/x"), "copying out of storage is no delete")
+    val row = listOf("Alex" to false, "Send to Alex" to true)
+    check(ScreenText.pressedName(row) { "Send" in it } == "Send to Alex", "a risky control around a text is asked about")
+    check(ScreenText.pressedName(row) { false } == "Alex", "otherwise the text itself names the press")
     for (command in listOf("sed -n 1p /sdcard/a-list.txt", "cp /sdcard/a.txt /tmp/a", "echo x >> /sdcard/log", "cat /sdcard/a > /tmp/b", "rm -rf /tmp/build", "cat /sdcard/Download/a.txt", "apk add python3")) {
         check(!ShellPolicy.deletesShared(command), "no storage delete: $command")
     }

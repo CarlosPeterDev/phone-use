@@ -216,10 +216,17 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
             .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
 
+    /** What a press on this spot is asked about: what is there and the control that would take the press. */
+    internal fun pressName(s: ScreenService, x: Float, y: Float): String = ScreenText.pressedName(
+        collect(window(s)).first.filter { it.bounds.contains(x.toInt(), y.toInt()) }
+            .sortedBy { it.bounds.width().toLong() * it.bounds.height() }
+            .map { it.name to (it.node.isClickable || it.node.isCheckable) },
+        Sensitive::needsConfirmation)
+
     /** A sideways stroke that starts on a risky control may be a slider such as "slide to pay". */
     internal fun guardSideways(s: ScreenService, from: Pair<Float, Float>, to: Pair<Float, Float>) {
         if (kotlin.math.abs(to.first - from.first) <= kotlin.math.abs(to.second - from.second)) return
-        val label = under(s, from.first, from.second)?.name.orEmpty()
+        val label = pressName(s, from.first, from.second)
         if (Sensitive.needsConfirmation(label)) guard(s, label)
     }
 
@@ -402,7 +409,10 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             val id = a.int("element") ?: a.string("label").takeIf { it.isNotBlank() }?.let { byLabel(s, it) }
             if (id != null) {
                 val e = element(id)
-                guard(s, e.name)
+                // A plain text cannot be pressed itself, so the press lands on whatever is around it.
+                val around = if (e.node.isClickable || e.node.isCheckable) "" else
+                    pressName(s, e.bounds.exactCenterX(), e.bounds.exactCenterY())
+                guard(s, if (Sensitive.needsConfirmation(around)) around else e.name)
                 val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
                 if (!e.node.performAction(action)) {
                     val (w, h) = screenSize()
@@ -413,7 +423,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
                 val tx = a.int("x") ?: throw ToolException("bad_arguments", "Give element, or x and y")
                 val ty = a.int("y") ?: throw ToolException("bad_arguments", "Give element, or x and y")
                 val (w, h) = screenSize()
-                guard(s, under(s, px(tx, w), px(ty, h))?.name ?: "")
+                guard(s, pressName(s, px(tx, w), px(ty, h)))
                 tap(tx, ty, long)
                 done(s, "Pressed $tx,$ty.")
             }
@@ -430,7 +440,7 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
             // A swipe that barely moves is a press, so it is asked about like a tap. A sideways one that starts
             // on a risky control may be a slider such as "slide to pay".
             if (ScreenText.isPress(dx, dy, 24 * context.resources.displayMetrics.density)) {
-                guard(s, under(s, from.first, from.second)?.name.orEmpty())
+                guard(s, pressName(s, from.first, from.second))
             } else guardSideways(s, from, to)
             s.gesture(Path().apply { moveTo(from.first, from.second); lineTo(to.first, to.second) }, 300)
             done(s, "Swiped.")

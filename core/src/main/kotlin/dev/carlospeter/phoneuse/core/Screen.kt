@@ -2,6 +2,15 @@ package dev.carlospeter.phoneuse.core
 
 /** Judgements about what is on screen that need no Android types, so they are tested on a computer. */
 object ScreenText {
+    /**
+     * The words to ask the owner about for a press on one spot. [here] lists what is there, smallest first, as words
+     * and whether it can be pressed: a plain text hands the press to the control around it, so both are looked at.
+     */
+    fun pressedName(here: List<Pair<String, Boolean>>, risky: (String) -> Boolean): String {
+        val names = listOfNotNull(here.firstOrNull()?.first, here.firstOrNull { it.second }?.first)
+        return names.firstOrNull(risky) ?: names.firstOrNull().orEmpty()
+    }
+
     /** A view id such as `com.app:id/sendButton_2` as words: "send Button 2". */
     fun idWords(id: String?): String = id.orEmpty().substringAfterLast('/')
         .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ').trim()

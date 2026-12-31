@@ -62,7 +62,7 @@ private fun DeviceTools.target(a: dev.carlospeter.phoneuse.core.Args): Pair<Floa
 private fun DeviceTools.approve(s: ScreenService, points: List<Pair<Float, Float>>) {
     val labels = points.map { (px, py) ->
         if (s.onOverlay(px.toInt(), py.toInt())) throw ToolException("blocked", "That is Phone Use's own control")
-        under(s, px, py)?.name ?: ""
+        pressName(s, px, py)
     }
     guard(s, labels.firstOrNull { Sensitive.needsConfirmation(it) } ?: labels.first())
 }

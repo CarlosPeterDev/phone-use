@@ -61,9 +61,15 @@ object ShellPolicy {
 
     private const val SHARED = "[\"']?/(?:sdcard|storage)"
 
+    /** A whole word that is a path into storage, which may be quoted and so hold spaces. */
+    private const val SHARED_WORD = "(?:\"/(?:sdcard|storage)[^\"]*\"|'/(?:sdcard|storage)[^']*'|/(?:sdcard|storage))" +
+        "(?:\"[^\"]*\"|'[^']*'|[^\\s;&|\"'<>)}])*"
+
     /** A file in storage emptied or replaced: a redirect into it, or a copy, link or tee whose target it is. */
     private val overwrites = Regex(
-        "(?<![>&])>\\|?\\s*$SHARED|$START(?:cp|install|ln|rsync)\\s[^;&|\\n]*\\s$SHARED[^\\s;&|]*\\s*(?=$|[;&|\\n)}])" +
+        "(?<![>&])>\\|?\\s*$SHARED|$START(?:cp|install|ln|rsync)\\s[^;&|\\n]*\\s$SHARED_WORD" +
+            // Nothing but the command's own output redirections may follow the target.
+            "(?:\\s*\\d*>{1,2}\\s*(?:&\\d|/dev/null))*\\s*(?=$|[;&|\\n)}])" +
             "|$START(?:tee)\\s+(?!-a\\b)(?:-\\S+\\s+)*$SHARED"
     )
     private val writesAnywhere = Regex("(?<![>&])>(?![>&]|\\s*/dev/null)|$START(?:cp|install|ln|rsync|tee)(?=\\s|$)")
@@ -73,7 +79,7 @@ object ShellPolicy {
      * storage, so the owner's rule for deleting applies to it too.
      */
     fun deletesShared(command: String): Boolean {
-        val text = command.replace("\\\n", "").replace("\\", "")
+        val text = command.replace("\\\n", "").replace("\\ ", "_").replace("\\", "")
         if ("/sdcard" !in text && "/storage" !in text) return false
         // After moving there, a plain file name is in the phone's storage too.
         val inside = Regex("\\bcd\\s+[\"']?/(sdcard|storage)").containsMatchIn(text)

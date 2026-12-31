@@ -128,8 +128,9 @@ private fun DeviceTools.onVirtual(action: String, a: Args): Output {
         if (pkg == context.packageName) throw ToolException("blocked", "Phone Use's own screens cannot be controlled")
         val nodes = screen.read()
         val label = point?.let { (x, y) ->
-            nodes.orEmpty().filter { it.bounds.contains(x.toInt(), y.toInt()) }
-                .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }?.label
+            ScreenText.pressedName(nodes.orEmpty().filter { it.bounds.contains(x.toInt(), y.toInt()) }
+                .sortedBy { it.bounds.width().toLong() * it.bounds.height() }
+                .map { it.label to ("clickable" in it.traits) }, Sensitive::needsConfirmation)
         }.orEmpty()
         val system = listOf("com.android.settings", "com.android.vending").any { it in pkg }
         val title = "risky buttons in ${appName(pkg)}"

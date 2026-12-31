@@ -4,8 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Releases take their version from the tag: vMAJOR.MINOR.PATCH.
-val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.6.0"
+// Releases take their version from the tag: vMAJOR.MINOR.PATCH. Keep the default at the newest release or above,
+// or test builds offer that release as an update and the prompt covers the screens under test.
+val version = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "2.7.1"
 val (major, minor, patch) = version.substringBefore('-').split('.').map { it.toInt() }
 check(minor < 1000 && patch < 1000) { "Minor and patch versions must be below 1000" }
 val officialCert = rootProject.file("signing/official-cert-sha256.txt").readText().trim()

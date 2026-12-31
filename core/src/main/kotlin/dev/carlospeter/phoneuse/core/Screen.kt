@@ -50,6 +50,12 @@ object ScreenText {
     private val codeWords = Regex("(?i)\\b(otp|code|passcode|pin|verification)\\b|رمز|كود")
     private val digits = Regex("\\d[\\d -]{2,9}\\d")
 
-    /** One-time codes are not handed to a cloud AI. */
-    fun hideCodes(text: String): String = if (codeWords.containsMatchIn(text)) text.replace(digits, "[code hidden]") else text
+    fun mentionsCode(text: String): Boolean = codeWords.containsMatchIn(text)
+
+    /**
+     * One-time codes are not handed to a cloud AI. [codeAround] says that a text nearby speaks of a code, so
+     * digits are hidden even though this text does not say what they are.
+     */
+    fun hideCodes(text: String, codeAround: Boolean = false): String =
+        if (codeAround || mentionsCode(text)) text.replace(digits, "[code hidden]") else text
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.1
+
+What's new:
+- A small privacy release, with nothing new to learn.
+
+Fixed:
+- A one-time code is hidden from the AI in the notification shade also when the digits are on a separate line from the words.
+
 ## 2.7.0
 
 What's new:

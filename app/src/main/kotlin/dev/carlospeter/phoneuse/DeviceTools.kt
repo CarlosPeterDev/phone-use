@@ -50,7 +50,8 @@ private const val MAX_ELEMENTS = 150
 
 /** The actions of the `phone` tool. Screen coordinates are always 0 to 1000 in each direction. */
 class DeviceTools(internal val context: Context, private val linux: Linux) {
-    internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect, val id: String) {
+    internal class Element(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect, val id: String,
+        val codeAround: Boolean = false) {
         /** What the control is called, for the owner and for deciding whether to ask; an icon may only have an id. */
         val name get() = label.ifBlank { id }
     }
@@ -150,28 +151,37 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         }
     }.trim()
 
-    private fun labelOf(n: AccessibilityNodeInfo): String {
+    /**
+     * Whether the notification shade speaks of a code anywhere. The words and the digits are usually separate
+     * lines, and an app's own notification layout may report its own package, so the whole window is looked at.
+     */
+    private fun speaksOfCode(n: AccessibilityNodeInfo, depth: Int = 0): Boolean = depth <= 40 && (
+        ScreenText.mentionsCode("${n.text ?: ""} ${n.contentDescription ?: ""}") ||
+            (0 until n.childCount).any { i -> n.getChild(i)?.let { speaksOfCode(it, depth + 1) } == true })
+
+    private fun labelOf(n: AccessibilityNodeInfo, codeAround: Boolean = false): String {
         var label = own(n)
         if (label.isBlank() && (n.isClickable || n.isCheckable)) label = inner(n, 0)
         label = label.replace('\n', ' ').take(120)
         // Hidden where it is read, so no action can hand a code from the notification shade to the AI.
-        return if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(label) else label
+        return if (codeAround || n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(label, codeAround) else label
     }
 
     /** The visible controls and texts, and whether there were more than fit. It changes nothing the client relies on. */
     internal fun collect(root: AccessibilityNodeInfo): Pair<List<Element>, Boolean> {
         val found = mutableListOf<Element>()
         var more = false
+        val codeAround = root.packageName?.toString() == "com.android.systemui" && speaksOfCode(root)
         fun walk(n: AccessibilityNodeInfo, depth: Int) {
             if (depth > 40 || more || !n.isVisibleToUser) return
             val actionable = n.isClickable || n.isEditable || n.isScrollable || n.isCheckable
-            val label = labelOf(n)
+            val label = labelOf(n, codeAround)
             if (actionable || label.isNotBlank()) {
                 val r = Rect().also(n::getBoundsInScreen)
                 if (r.width() > 0 && r.height() > 0) {
                     if (found.size >= MAX_ELEMENTS) { more = true; return }
                     val id = if (label.isBlank() && actionable) ScreenText.idWords(n.viewIdResourceName).take(60) else ""
-                    found += Element(n, label, r, id)
+                    found += Element(n, label, r, id, codeAround)
                 }
             }
             for (i in 0 until n.childCount) walk(n.getChild(i) ?: continue, depth + 1)
@@ -242,8 +252,8 @@ class DeviceTools(internal val context: Context, private val linux: Linux) {
         val e = elements.getOrNull(id - 1)?.takeIf { it.node.refresh() }
             ?: throw ToolException("stale_element", "That element is gone. Call get_screen again.")
         // A field's text is what the client changes, so it is not compared.
-        if (!e.node.isEditable && !ScreenText.sameControl(e.label, labelOf(e.node))) throw ToolException("stale_element",
-            "That element now reads \"${labelOf(e.node).take(60)}\", not \"${e.label.take(60)}\". Call get_screen again.")
+        if (!e.node.isEditable && !ScreenText.sameControl(e.label, labelOf(e.node, e.codeAround))) throw ToolException("stale_element",
+            "That element now reads \"${labelOf(e.node, e.codeAround).take(60)}\", not \"${e.label.take(60)}\". Call get_screen again.")
         return e
     }
 

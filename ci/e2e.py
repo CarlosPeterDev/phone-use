@@ -371,6 +371,15 @@ def more_actions(mcp):
         has(mcp, "notification_action dismiss", "notification_action", "Done", id=int(number.group(1)), op="dismiss")
         time.sleep(2)
         check("E2E title" not in mcp.call("get_notifications")[1], "the notification is gone")
+    # The words and the digits are separate lines in the shade, so neither alone says it is a code.
+    adb("shell", "cmd notification post -t 'Verification code' split '915372'")
+    time.sleep(3)
+    mcp.call("open_notification_shade")
+    time.sleep(2)
+    err, text, _ = mcp.call("get_screen")
+    check(not err and "Verification code" in text and "915372" not in text,
+          "a code on its own notification line is hidden", text[:200].replace("\n", " "))
+    mcp.call("press_key", key="back")
     has(mcp, "run_sequence", "run_sequence", "Step 2 get_foreground_app",
         steps=[{"action": "press_key", "key": "home"}, {"action": "get_foreground_app"}])
     send("--es ask yes")

@@ -34,8 +34,9 @@ private val timeout = Param("timeout", Type.INTEGER, "Seconds to wait, up to 60"
 private val appParam = Param("app", Type.STRING, "Name or package", required = true)
 
 /** A node's words as they may be given to the AI: codes in the notification shade stay hidden. */
-private fun shown(n: AccessibilityNodeInfo, text: CharSequence?): String =
-    text?.toString().orEmpty().let { if (n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(it) else it }
+private fun shown(n: AccessibilityNodeInfo, text: CharSequence?, codeAround: Boolean): String = text?.toString().orEmpty().let {
+    if (codeAround || n.packageName?.toString() == "com.android.systemui") ScreenText.hideCodes(it, codeAround) else it
+}
 
 /** Where a finger goes to look further in [direction]; it moves the opposite way. */
 private fun swipeFor(direction: String, area: Rect): Pair<Pair<Float, Float>, Pair<Float, Float>> {
@@ -325,7 +326,8 @@ internal fun DeviceTools.more(): List<Tool> = listOf(
         Output(listOf(
             "label: ${e.label}", "class: ${n.className}", "id: ${n.viewIdResourceName}", "package: ${n.packageName}",
             "bounds: ${r.left},${r.top} to ${r.right},${r.bottom} pixels",
-            "text: ${if (n.isPassword) "(password)" else shown(n, n.text)}", "description: ${shown(n, n.contentDescription)}", "hint: ${n.hintText ?: ""}",
+            "text: ${if (n.isPassword) "(password)" else shown(n, n.text, e.codeAround)}",
+            "description: ${shown(n, n.contentDescription, e.codeAround)}", "hint: ${n.hintText ?: ""}",
             "clickable: ${n.isClickable}", "long clickable: ${n.isLongClickable}", "editable: ${n.isEditable}", "scrollable: ${n.isScrollable}",
             "checkable: ${n.isCheckable}", "checked: ${n.isChecked}", "enabled: ${n.isEnabled}", "focused: ${n.isFocused}", "selected: ${n.isSelected}"
         ).joinToString("\n"))

@@ -39,6 +39,8 @@ fun safety(check: (Boolean, String) -> Unit) {
     val long = "a".repeat(400) + "; rm -rf /sdcard/x"
     check(ScreenText.preview(long).let { "rm -rf /sdcard/x" in it && "characters not shown" in it && it.length < 360 }, "the end of a long command is shown")
     check("482913" !in ScreenText.hideCodes("Your code is 482913") && ScreenText.hideCodes("Meet at 1800") == "Meet at 1800", "codes hidden")
+    check("915372" !in ScreenText.hideCodes("915372", codeAround = true), "digits on their own line, next to a code, are hidden")
+    check(ScreenText.hideCodes("12:45", codeAround = true) == "12:45", "a clock is not taken for a code")
 
     for (command in listOf("sed -i 's/a/b/' /sdcard/notes.txt", "perl -pi -e 1 /sdcard/a", ": > /sdcard/notes.txt", "cp /tmp/x /sdcard/notes.txt", "echo a | tee /sdcard/a", "cd /sdcard && echo x > notes.txt", "rm -rf /sdcard/DCIM", "cd /sdcard && find . -name x -delete", "mv /storage/emulated/0/a /tmp")) {
         check(ShellPolicy.deletesShared(command), "deletes in storage: $command")
